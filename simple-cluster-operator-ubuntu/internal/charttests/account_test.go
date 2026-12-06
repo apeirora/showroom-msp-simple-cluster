@@ -350,7 +350,7 @@ func TestAgentImageAndEndpoint(t *testing.T) {
 		containers, _, _ := unstructured.NestedSlice(obj.Object, "spec", "template", "spec", "containers")
 		for _, value := range containers {
 			container := value.(map[string]any)
-			if container["image"] != "ghcr.io/kcp-dev/api-syncagent:v0.8.1@sha256:a4775ea5156db85c410b2bfc27e15ef81327be0ae4f204e982ec3333aaa0f161" {
+			if container["image"] != "ghcr.io/kcp-dev/api-syncagent:v0.9.0@sha256:6f394531f7d6842bb9f6754c6f241b5b4d0778f2ab521731f48d91868b463d23" {
 				continue
 			}
 			found = true
