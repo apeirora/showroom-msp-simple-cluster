@@ -82,14 +82,6 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-// multicluster-runtime v0.25.2 requires controller-runtime v0.25.2, but
-// github.com/kcp-dev/multicluster-provider v0.8.0 does not compile against it:
-// controller-runtime 0.25 widened recorder.EventRecorder, so ScopedCluster no
-// longer satisfies cluster.Cluster. v0.8.0 is the newest release and upstream
-// has not adapted, so controller-runtime is held one minor back.
-//
-// This only works because we import multicluster-runtime's providers/multi.
-// Its providers/namespace does not compile against controller-runtime 0.24.1
-// ("undefined: recorder.EventRecorder"), so importing that package -- directly
-// or transitively -- will break the build until this replace can be dropped.
-replace sigs.k8s.io/controller-runtime => sigs.k8s.io/controller-runtime v0.24.1
+// The controller-runtime v0.24.1 replace that held back multicluster-provider
+// v0.8.0/v0.9.1 is gone: v0.10.0 adapted to controller-runtime 0.25's widened
+// recorder.EventRecorder, so the direct v0.25.2 requirement now applies.
