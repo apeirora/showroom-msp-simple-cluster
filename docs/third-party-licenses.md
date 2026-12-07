@@ -95,10 +95,10 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `github.com/google/gnostic-models` | `v0.7.1` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `github.com/gophercloud/gophercloud/v2` | `v2.16.0` | simple-cluster-operator-openstack |
 | `github.com/inconshreveable/mousetrap` | `v1.1.0` | simple-cluster-operator, simple-cluster-operator-kind, sshkey-operator |
-| `github.com/kcp-dev/apimachinery/v2` | `v2.33.6` | bind-watcher-operator |
+| `github.com/kcp-dev/apimachinery/v2` | `v2.34.0` | bind-watcher-operator |
 | `github.com/kcp-dev/logicalcluster/v3` | `v3.0.5` | bind-watcher-operator |
-| `github.com/kcp-dev/multicluster-provider` | `v0.9.1` | bind-watcher-operator |
-| `github.com/kcp-dev/sdk` | `v0.33.6` | bind-watcher-operator |
+| `github.com/kcp-dev/multicluster-provider` | `v0.10.0` | bind-watcher-operator |
+| `github.com/kcp-dev/sdk` | `v0.34.0` | bind-watcher-operator |
 | `github.com/modern-go/concurrent` | `v0.0.0-20180306012644-bacd9c7ef1dd` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `github.com/modern-go/reflect2` | `v1.0.3-0.20250322232337-35a7c28c31ee` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `github.com/prometheus/client_model` | `v0.6.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
@@ -118,7 +118,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `k8s.io/klog/v2` | `v2.140.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/streaming` | `v0.37.3` | simple-cluster-operator, sshkey-operator |
 | `sigs.k8s.io/apiserver-network-proxy/konnectivity-client` | `v0.36.0` | simple-cluster-operator, sshkey-operator |
-| `sigs.k8s.io/controller-runtime` | `v0.24.1` | bind-watcher-operator |
+| `sigs.k8s.io/controller-runtime` | `v0.25.2` | bind-watcher-operator |
 | `sigs.k8s.io/controller-runtime` | `v0.25.3` | simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `sigs.k8s.io/multicluster-runtime` | `v0.25.2` | bind-watcher-operator |
 | `sigs.k8s.io/randfill` | `v1.0.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
@@ -158,7 +158,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `github.com/mitchellh/copystructure` | `v1.2.0` | simple-cluster-operator |
 | `github.com/mitchellh/reflectwalk` | `v1.0.2` | simple-cluster-operator |
 | `github.com/onsi/ginkgo/v2` | `v2.33.1` | bind-watcher-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, ubuntu-machines |
-| `github.com/onsi/ginkgo/v2` | `v2.34.0` | simple-cluster-operator, sshkey-operator |
+| `github.com/onsi/ginkgo/v2` | `v2.35.0` | simple-cluster-operator, sshkey-operator |
 | `github.com/onsi/gomega` | `v1.44.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `github.com/shopspring/decimal` | `v1.4.0` | simple-cluster-operator |
 | `github.com/spf13/cast` | `v1.10.0` | simple-cluster-operator |
