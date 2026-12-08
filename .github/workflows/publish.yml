@@ -145,10 +145,74 @@ jobs:
       - name: Log in to GitHub Container Registry
         run: helm registry login ghcr.io -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Stamp release version into operator image tags
+      - name: Bake immutable image digests into chart values
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          yq -i ".global.imageTag = \"${VERSION}\"" charts/simple-cluster-system/values.yaml
+          OWNER="${OWNER,,}"
+          oci_digest() {
+            local repo="$1" tag="$2"
+            python3 - "$repo" "$tag" <<'PY'
+          import base64, json, os, sys, urllib.request
+          repo, tag = sys.argv[1], sys.argv[2]
+          b64 = base64.b64encode(f"token:{os.environ['GH_TOKEN']}".encode()).decode()
+          req = urllib.request.Request(
+              f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull",
+              headers={"Authorization": f"Basic {b64}"},
+          )
+          bearer = json.loads(urllib.request.urlopen(req).read())["token"]
+          accept = ", ".join([
+              "application/vnd.oci.image.index.v1+json",
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          ])
+          req2 = urllib.request.Request(
+              f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+              method="HEAD",
+              headers={"Authorization": f"Bearer {bearer}", "Accept": accept},
+          )
+          with urllib.request.urlopen(req2) as resp:
+              print(resp.headers["Docker-Content-Digest"])
+          PY
+          }
+          image_tag() {
+            local image="$1"
+            local digest
+            digest="$(oci_digest "${OWNER}/${image}" "${VERSION}")"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Failed to resolve sha256 digest for ${OWNER}/${image}:${VERSION} (got: '${digest}')" >&2
+              exit 1
+            fi
+            printf '%s@%s' "${VERSION}" "${digest}"
+          }
+
+          SIMPLE_CLUSTER_OPERATOR_TAG="$(image_tag simple-cluster-operator)"
+          KIND_CLUSTER_OPERATOR_TAG="$(image_tag kind-cluster-operator)"
+          SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG="$(image_tag simple-cluster-operator-openstack)"
+          SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG="$(image_tag simple-cluster-operator-ubuntu)"
+          UBUNTU_MACHINES_TAG="$(image_tag ubuntu-machines)"
+          SSHKEY_OPERATOR_TAG="$(image_tag sshkey-operator)"
+          BIND_WATCHER_OPERATOR_TAG="$(image_tag bind-watcher-operator)"
+          SIMPLE_CLUSTER_UI_TAG="$(image_tag simple-cluster-ui)"
+          export SIMPLE_CLUSTER_OPERATOR_TAG KIND_CLUSTER_OPERATOR_TAG \
+            SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG \
+            UBUNTU_MACHINES_TAG SSHKEY_OPERATOR_TAG BIND_WATCHER_OPERATOR_TAG SIMPLE_CLUSTER_UI_TAG
+
+          yq -i '
+            .global.imageTag = "" |
+            ."simple-cluster-operator".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_TAG) |
+            ."kind-cluster-operator".controllerManager.container.image.tag = strenv(KIND_CLUSTER_OPERATOR_TAG) |
+            ."simple-cluster-operator-openstack".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG) |
+            ."simple-cluster-operator-ubuntu".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG) |
+            ."sshkey-operator".controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)
+          ' charts/simple-cluster-system/values.yaml
+          yq -i '.controllerManager.container.image.tag = strenv(UBUNTU_MACHINES_TAG)' charts/ubuntu-machines-operator/values.yaml
+          yq -i '.controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)' charts/sshkey-operator/values.yaml
+          yq -i '.imageTag = strenv(BIND_WATCHER_OPERATOR_TAG)' charts/bind-watcher-operator/values.yaml
+          yq -i '.ui.image.tag = strenv(SIMPLE_CLUSTER_UI_TAG)' charts/simple-cluster-ui/values.yaml
 
       - name: Package and push charts at the release version
         run: |
