@@ -209,6 +209,9 @@ jobs:
             ."simple-cluster-operator-ubuntu".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG) |
             ."sshkey-operator".controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)
           ' charts/simple-cluster-system/values.yaml
+          for subchart in charts/simple-cluster-system/charts/*/Chart.yaml; do
+            yq -i '.appVersion = strenv(VERSION)' "$subchart"
+          done
           yq -i '.controllerManager.container.image.tag = strenv(UBUNTU_MACHINES_TAG)' charts/ubuntu-machines-operator/values.yaml
           yq -i '.controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)' charts/sshkey-operator/values.yaml
           yq -i '.imageTag = strenv(BIND_WATCHER_OPERATOR_TAG)' charts/bind-watcher-operator/values.yaml
