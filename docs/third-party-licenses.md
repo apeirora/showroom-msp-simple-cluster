@@ -17,8 +17,8 @@ build-time tooling and are not part of any shipped artefact.
 
 ## Summary
 
-- **163** distinct third-party dependencies across **8** published components.
-- Licences in use: `Apache-2.0` (62), `MIT` (43), `BSD-3-Clause` (32), `Apache-2.0 AND BSD-3-Clause` (15), `Apache-2.0 AND MIT` (5), `Apache-2.0 AND BSD-3-Clause AND MIT` (3), `ISC` (1), `BSD-2-Clause` (1), `Unlicense OR Apache-2.0` (1).
+- **162** distinct third-party dependencies across **8** published components.
+- Licences in use: `Apache-2.0` (61), `MIT` (43), `BSD-3-Clause` (32), `Apache-2.0 AND BSD-3-Clause` (15), `Apache-2.0 AND MIT` (5), `Apache-2.0 AND BSD-3-Clause AND MIT` (3), `ISC` (1), `BSD-2-Clause` (1), `Unlicense OR Apache-2.0` (1).
 - **No copyleft dependencies.** Every licence above is permissive (Apache-2.0, BSD, MIT, ISC), so redistribution under Apache-2.0 carries no source-disclosure obligation.
 
 ## Obligations
@@ -57,7 +57,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 
 ## Full inventory
 
-### Apache-2.0 (62)
+### Apache-2.0 (61)
 
 | Dependency | Version | Used by |
 |---|---|---|
@@ -118,9 +118,8 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `k8s.io/klog/v2` | `v2.140.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/streaming` | `v0.37.3` | simple-cluster-operator, sshkey-operator |
 | `sigs.k8s.io/apiserver-network-proxy/konnectivity-client` | `v0.36.0` | simple-cluster-operator, sshkey-operator |
-| `sigs.k8s.io/controller-runtime` | `v0.25.2` | bind-watcher-operator |
-| `sigs.k8s.io/controller-runtime` | `v0.25.3` | simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
-| `sigs.k8s.io/multicluster-runtime` | `v0.25.2` | bind-watcher-operator |
+| `sigs.k8s.io/controller-runtime` | `v0.25.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `sigs.k8s.io/multicluster-runtime` | `v0.25.3` | bind-watcher-operator |
 | `sigs.k8s.io/randfill` | `v1.0.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `sigs.k8s.io/structured-merge-diff/v6` | `v6.4.2` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 
