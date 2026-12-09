@@ -11,6 +11,7 @@ permissions:
   issues: write
   pull-requests: write
   packages: write
+  id-token: write
 
 jobs:
   release-please:
@@ -53,4 +54,5 @@ jobs:
       # more than the caller grants, so it has to be granted here.
       contents: write
       packages: write
+      id-token: write
     secrets: inherit

@@ -22,13 +22,20 @@ on:
         required: true
         type: string
         description: "Version to build/stamp into all images and charts and publish at (also tagged :latest)."
+      skip_build:
+        required: false
+        type: boolean
+        default: false
+        description: "Skip image/chart/SBOM builds and only publish + sign the OCM component for an already-published version."
 
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 jobs:
   publish-images:
+    if: github.event_name != 'workflow_dispatch' || !inputs.skip_build
     name: Publish image (${{ matrix.image }})
     runs-on: ubuntu-latest
     env:
@@ -122,6 +129,7 @@ jobs:
 
   publish-charts:
     name: Package and publish Helm charts
+    if: github.event_name != 'workflow_dispatch' || !inputs.skip_build
     needs: publish-images
     runs-on: ubuntu-latest
     env:
@@ -137,10 +145,77 @@ jobs:
       - name: Log in to GitHub Container Registry
         run: helm registry login ghcr.io -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Stamp release version into operator image tags
+      - name: Bake immutable image digests into chart values
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          yq -i ".global.imageTag = \"${VERSION}\"" charts/simple-cluster-system/values.yaml
+          OWNER="${OWNER,,}"
+          oci_digest() {
+            local repo="$1" tag="$2"
+            python3 - "$repo" "$tag" <<'PY'
+          import base64, json, os, sys, urllib.request
+          repo, tag = sys.argv[1], sys.argv[2]
+          b64 = base64.b64encode(f"token:{os.environ['GH_TOKEN']}".encode()).decode()
+          req = urllib.request.Request(
+              f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull",
+              headers={"Authorization": f"Basic {b64}"},
+          )
+          bearer = json.loads(urllib.request.urlopen(req).read())["token"]
+          accept = ", ".join([
+              "application/vnd.oci.image.index.v1+json",
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          ])
+          req2 = urllib.request.Request(
+              f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+              method="HEAD",
+              headers={"Authorization": f"Bearer {bearer}", "Accept": accept},
+          )
+          with urllib.request.urlopen(req2) as resp:
+              print(resp.headers["Docker-Content-Digest"])
+          PY
+          }
+          image_tag() {
+            local image="$1"
+            local digest
+            digest="$(oci_digest "${OWNER}/${image}" "${VERSION}")"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Failed to resolve sha256 digest for ${OWNER}/${image}:${VERSION} (got: '${digest}')" >&2
+              exit 1
+            fi
+            printf '%s@%s' "${VERSION}" "${digest}"
+          }
+
+          SIMPLE_CLUSTER_OPERATOR_TAG="$(image_tag simple-cluster-operator)"
+          KIND_CLUSTER_OPERATOR_TAG="$(image_tag kind-cluster-operator)"
+          SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG="$(image_tag simple-cluster-operator-openstack)"
+          SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG="$(image_tag simple-cluster-operator-ubuntu)"
+          UBUNTU_MACHINES_TAG="$(image_tag ubuntu-machines)"
+          SSHKEY_OPERATOR_TAG="$(image_tag sshkey-operator)"
+          BIND_WATCHER_OPERATOR_TAG="$(image_tag bind-watcher-operator)"
+          SIMPLE_CLUSTER_UI_TAG="$(image_tag simple-cluster-ui)"
+          export SIMPLE_CLUSTER_OPERATOR_TAG KIND_CLUSTER_OPERATOR_TAG \
+            SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG \
+            UBUNTU_MACHINES_TAG SSHKEY_OPERATOR_TAG BIND_WATCHER_OPERATOR_TAG SIMPLE_CLUSTER_UI_TAG
+
+          yq -i '
+            .global.imageTag = "" |
+            ."simple-cluster-operator".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_TAG) |
+            ."kind-cluster-operator".controllerManager.container.image.tag = strenv(KIND_CLUSTER_OPERATOR_TAG) |
+            ."simple-cluster-operator-openstack".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_OPENSTACK_TAG) |
+            ."simple-cluster-operator-ubuntu".controllerManager.container.image.tag = strenv(SIMPLE_CLUSTER_OPERATOR_UBUNTU_TAG) |
+            ."sshkey-operator".controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)
+          ' charts/simple-cluster-system/values.yaml
+          for subchart in charts/simple-cluster-system/charts/*/Chart.yaml; do
+            yq -i '.appVersion = strenv(VERSION)' "$subchart"
+          done
+          yq -i '.controllerManager.container.image.tag = strenv(UBUNTU_MACHINES_TAG)' charts/ubuntu-machines-operator/values.yaml
+          yq -i '.controllerManager.container.image.tag = strenv(SSHKEY_OPERATOR_TAG)' charts/sshkey-operator/values.yaml
+          yq -i '.imageTag = strenv(BIND_WATCHER_OPERATOR_TAG)' charts/bind-watcher-operator/values.yaml
+          yq -i '.ui.image.tag = strenv(SIMPLE_CLUSTER_UI_TAG)' charts/simple-cluster-ui/values.yaml
 
       - name: Package and push charts at the release version
         run: |
@@ -175,6 +250,7 @@ jobs:
 
   publish-sbom:
     name: Regenerate and attach the SBOM
+    if: github.event_name != 'workflow_dispatch' || !inputs.skip_build
     needs: publish-images
     runs-on: ubuntu-latest
     permissions:
@@ -225,12 +301,18 @@ jobs:
           fi
 
   publish-ocm:
-    name: Publish the OCM component
+    name: Publish and sign the OCM component
     needs: [publish-images, publish-charts]
+    if: always() && (needs.publish-images.result == 'success' || needs.publish-images.result == 'skipped') && (needs.publish-charts.result == 'success' || needs.publish-charts.result == 'skipped')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     env:
+      REGISTRY: ghcr.io
       VERSION: ${{ inputs.version }}
-      OCM_REPOSITORY: oci://ghcr.io/${{ github.repository_owner }}/ocm
+      OCM_CLI_IMAGE: ghcr.io/open-component-model/cli:0.26.0@sha256:83715129df413cdf8d53a4b7e38e3f0dc1bffd93312c26a29d20277d131c4050
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -238,20 +320,138 @@ jobs:
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install the OCM CLI
-        run: curl -sSfL https://ocm.software/install.sh | sudo bash
-
-      - name: Build and push the component version
+      - name: Resolve OCI artifact digests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          mkdir -p dist/ctf
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          ocm add componentversions --create --file dist/ctf \
-            .ocm/component-constructor.yaml \
-            VERSION="${VERSION}" GITHUB_REPOSITORY_OWNER="${owner}"
-          ocm transfer commontransportarchive dist/ctf "$OCM_REPOSITORY" \
-            --copy-resources --overwrite
+          OWNER="${OWNER,,}"
+          oci_digest() {
+            local repo="$1" tag="$2"
+            python3 - "$repo" "$tag" <<'PY'
+          import base64, json, os, sys, urllib.request
+          repo, tag = sys.argv[1], sys.argv[2]
+          b64 = base64.b64encode(f"token:{os.environ['GH_TOKEN']}".encode()).decode()
+          req = urllib.request.Request(
+              f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull",
+              headers={"Authorization": f"Basic {b64}"},
+          )
+          bearer = json.loads(urllib.request.urlopen(req).read())["token"]
+          accept = ", ".join([
+              "application/vnd.oci.image.index.v1+json",
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          ])
+          req2 = urllib.request.Request(
+              f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+              method="HEAD",
+              headers={"Authorization": f"Bearer {bearer}", "Accept": accept},
+          )
+          with urllib.request.urlopen(req2) as resp:
+              print(resp.headers["Docker-Content-Digest"])
+          PY
+          }
+          emit_ref() {
+            local var="$1" path="$2"
+            local digest
+            digest="$(oci_digest "${OWNER}/${path}" "${VERSION}")"
+            echo "${var}=${REGISTRY}/${OWNER}/${path}:${VERSION}@${digest}" >> "$GITHUB_ENV"
+          }
+          echo "REPO_ROOT=${REGISTRY}/${OWNER}/ocm" >> "$GITHUB_ENV"
+          echo "OCM_COMPONENT_REF=${REGISTRY}/${OWNER}/ocm//showroom.apeirora.eu/simple-cluster:${VERSION}" >> "$GITHUB_ENV"
+          emit_ref SIMPLE_CLUSTER_OPERATOR_IMAGE_REF simple-cluster-operator
+          emit_ref KIND_CLUSTER_OPERATOR_IMAGE_REF kind-cluster-operator
+          emit_ref SIMPLE_CLUSTER_OPERATOR_OPENSTACK_IMAGE_REF simple-cluster-operator-openstack
+          emit_ref SIMPLE_CLUSTER_OPERATOR_UBUNTU_IMAGE_REF simple-cluster-operator-ubuntu
+          emit_ref UBUNTU_MACHINES_IMAGE_REF ubuntu-machines
+          emit_ref SSHKEY_OPERATOR_IMAGE_REF sshkey-operator
+          emit_ref BIND_WATCHER_OPERATOR_IMAGE_REF bind-watcher-operator
+          emit_ref SIMPLE_CLUSTER_UI_IMAGE_REF simple-cluster-ui
+          emit_ref SIMPLE_CLUSTER_SYSTEM_CHART_REF charts/simple-cluster-system
+          emit_ref UBUNTU_MACHINES_OPERATOR_CHART_REF charts/ubuntu-machines-operator
+          emit_ref SSHKEY_OPERATOR_CHART_REF charts/sshkey-operator
+          emit_ref BIND_WATCHER_OPERATOR_CHART_REF charts/bind-watcher-operator
+          emit_ref SIMPLE_CLUSTER_PM_INTEGRATION_CHART_REF charts/simple-cluster-pm-integration
+          emit_ref SIMPLE_CLUSTER_UI_CHART_REF charts/simple-cluster-ui
+          emit_ref SIMPLE_CLUSTER_SYNC_AGENT_CHART_REF charts/simple-cluster-sync-agent
+
+      - name: Write OCM config
+        run: |
+          set -euo pipefail
+          cat > "$HOME/.ocmconfig" <<'EOF'
+          type: generic.config.ocm.software/v1
+          configurations:
+            - type: credentials.config.ocm.software
+              repositories:
+                - repository:
+                    type: DockerConfig/v1
+                    dockerConfigFile: /.docker/config.json
+                    propagateConsumerIdentity: true
+            - type: signing.config.ocm.software/v1alpha1
+              signer:
+                type: SigstoreSigningConfiguration/v1alpha1
+          EOF
+
+      - name: Publish OCM component version
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,exec \
+            -e TMPDIR=/tmp \
+            -e VERSION \
+            -e SIMPLE_CLUSTER_OPERATOR_IMAGE_REF \
+            -e KIND_CLUSTER_OPERATOR_IMAGE_REF \
+            -e SIMPLE_CLUSTER_OPERATOR_OPENSTACK_IMAGE_REF \
+            -e SIMPLE_CLUSTER_OPERATOR_UBUNTU_IMAGE_REF \
+            -e UBUNTU_MACHINES_IMAGE_REF \
+            -e SSHKEY_OPERATOR_IMAGE_REF \
+            -e BIND_WATCHER_OPERATOR_IMAGE_REF \
+            -e SIMPLE_CLUSTER_UI_IMAGE_REF \
+            -e SIMPLE_CLUSTER_SYSTEM_CHART_REF \
+            -e UBUNTU_MACHINES_OPERATOR_CHART_REF \
+            -e SSHKEY_OPERATOR_CHART_REF \
+            -e BIND_WATCHER_OPERATOR_CHART_REF \
+            -e SIMPLE_CLUSTER_PM_INTEGRATION_CHART_REF \
+            -e SIMPLE_CLUSTER_UI_CHART_REF \
+            -e SIMPLE_CLUSTER_SYNC_AGENT_CHART_REF \
+            -v "${HOME}/.docker/config.json:/.docker/config.json:ro" \
+            -v "${HOME}/.ocmconfig:/.ocmconfig:ro" \
+            -v /etc/ssl/certs/:/etc/ssl/certs/:ro \
+            -v "${WORKSPACE}:${WORKSPACE}:ro" \
+            -w "${WORKSPACE}" \
+            "${OCM_CLI_IMAGE}" \
+              add component-version \
+              --config "/.ocmconfig" \
+              --repository "${REPO_ROOT}" \
+              --constructor ".ocm/component-constructor.yaml"
+
+      - name: Sign OCM component version (keyless Sigstore)
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,exec \
+            -e HOME=/tmp \
+            -e TMPDIR=/tmp \
+            -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            -e ACTIONS_ID_TOKEN_REQUEST_URL \
+            -v "${HOME}/.docker/config.json:/.docker/config.json:ro" \
+            -v "${HOME}/.ocmconfig:/.ocmconfig:ro" \
+            -v /etc/ssl/certs/:/etc/ssl/certs/:ro \
+            -v "${WORKSPACE}:${WORKSPACE}:ro" \
+            -w "${WORKSPACE}" \
+            "${OCM_CLI_IMAGE}" \
+              sign component-version \
+              --config "/.ocmconfig" \
+              "${OCM_COMPONENT_REF}"
