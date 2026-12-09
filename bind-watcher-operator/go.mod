@@ -2,7 +2,7 @@ module github.com/apeirora/showroom-msp-simple-cluster/bind-watcher-operator
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/go-logr/logr v1.4.4
@@ -12,8 +12,8 @@ require (
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
-	sigs.k8s.io/controller-runtime v0.25.2
-	sigs.k8s.io/multicluster-runtime v0.25.2
+	sigs.k8s.io/controller-runtime v0.25.3
+	sigs.k8s.io/multicluster-runtime v0.25.3
 )
 
 require (
