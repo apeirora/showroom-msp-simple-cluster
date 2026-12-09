@@ -1,120 +1,131 @@
-# OCM component for the Simple Cluster stack.
+# OCM v2 component constructor for the Simple Cluster stack.
 #
-# Every image and chart is referenced at the same ${VERSION} — the one the
-# publish workflow stamps into all of them — so a component version always
-# resolves to a self-consistent set of artefacts.
-#
-# Rendered by .github/workflows/publish.yml; ${VERSION} and
-# ${GITHUB_REPOSITORY_OWNER} are substituted by the OCM CLI.
-name: showroom.apeirora.eu/simple-cluster
-version: ${VERSION}
-provider:
-  name: ${GITHUB_REPOSITORY_OWNER}
-
-resources:
-  # ---------------------------------------------------------------- images
-  - name: simple-cluster-operator-image
-    type: ociImage
+# Every image and chart is pinned by tag and immutable digest by
+# .github/workflows/publish.yml and signed keyless with Sigstore.
+components:
+  - name: showroom.apeirora.eu/simple-cluster
     version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/simple-cluster-operator:${VERSION}
+    provider:
+      name: apeirora
+    resources:
+      # ---------------------------------------------------------------- images
+      - name: simple-cluster-operator-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_OPERATOR_IMAGE_REF}"
 
-  - name: kind-cluster-operator-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/kind-cluster-operator:${VERSION}
+      - name: kind-cluster-operator-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${KIND_CLUSTER_OPERATOR_IMAGE_REF}"
 
-  - name: simple-cluster-operator-openstack-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/simple-cluster-operator-openstack:${VERSION}
+      - name: simple-cluster-operator-openstack-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_OPERATOR_OPENSTACK_IMAGE_REF}"
 
-  - name: simple-cluster-operator-ubuntu-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/simple-cluster-operator-ubuntu:${VERSION}
+      - name: simple-cluster-operator-ubuntu-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_OPERATOR_UBUNTU_IMAGE_REF}"
 
-  - name: ubuntu-machines-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/ubuntu-machines:${VERSION}
+      - name: ubuntu-machines-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${UBUNTU_MACHINES_IMAGE_REF}"
 
-  - name: sshkey-operator-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/sshkey-operator:${VERSION}
+      - name: sshkey-operator-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SSHKEY_OPERATOR_IMAGE_REF}"
 
-  - name: bind-watcher-operator-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/bind-watcher-operator:${VERSION}
+      - name: bind-watcher-operator-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${BIND_WATCHER_OPERATOR_IMAGE_REF}"
 
-  - name: simple-cluster-ui-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/simple-cluster-ui:${VERSION}
+      - name: simple-cluster-ui-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_UI_IMAGE_REF}"
 
-  # ----------------------------------------------------------- helm charts
-  - name: simple-cluster-system-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/simple-cluster-system:${VERSION}
+      # ----------------------------------------------------------- helm charts
+      - name: simple-cluster-system-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_SYSTEM_CHART_REF}"
 
-  - name: ubuntu-machines-operator-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/ubuntu-machines-operator:${VERSION}
+      - name: ubuntu-machines-operator-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${UBUNTU_MACHINES_OPERATOR_CHART_REF}"
 
-  - name: sshkey-operator-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/sshkey-operator:${VERSION}
+      - name: sshkey-operator-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SSHKEY_OPERATOR_CHART_REF}"
 
-  - name: bind-watcher-operator-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/bind-watcher-operator:${VERSION}
+      - name: bind-watcher-operator-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${BIND_WATCHER_OPERATOR_CHART_REF}"
 
-  - name: simple-cluster-pm-integration-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/simple-cluster-pm-integration:${VERSION}
+      - name: simple-cluster-pm-integration-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_PM_INTEGRATION_CHART_REF}"
 
-  - name: simple-cluster-ui-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/simple-cluster-ui:${VERSION}
+      - name: simple-cluster-ui-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_UI_CHART_REF}"
 
-  - name: simple-cluster-sync-agent-chart
-    type: helmChart
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/simple-cluster-sync-agent:${VERSION}
+      - name: simple-cluster-sync-agent-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${SIMPLE_CLUSTER_SYNC_AGENT_CHART_REF}"
