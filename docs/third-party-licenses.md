@@ -226,7 +226,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `go.opentelemetry.io/otel/trace` | `v1.47.0` | simple-cluster-operator, sshkey-operator |
 | `k8s.io/apimachinery` | `v0.37.4` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/utils` | `v0.0.0-20260707023825-cf1189d6abe3` | bind-watcher-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
-| `k8s.io/utils` | `v0.0.0-20261203222508-229abab9d2c4` | simple-cluster-operator |
+| `k8s.io/utils` | `v0.0.0-20261209134722-0fdc4ec4e9cd` | simple-cluster-operator |
 | `sigs.k8s.io/json` | `v0.0.0-20260909141634-11ed52e25bc5` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 
 ### Apache-2.0 AND MIT (5)
