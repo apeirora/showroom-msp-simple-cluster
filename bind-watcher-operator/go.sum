@@ -83,12 +83,16 @@ github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnr
 github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
 github.com/kcp-dev/apimachinery/v2 v2.34.0 h1:+fv7S/J+Y/d1evuulZB9mf6VG6BQ1pIvEGU2UZOUbTc=
 github.com/kcp-dev/apimachinery/v2 v2.34.0/go.mod h1:Ofl5G63tVCGIjnjOjKo3mvveWJpstPrgWdXxmFTEzpE=
+github.com/kcp-dev/apimachinery/v2 v2.34.1 h1:INGDuUkhQu2Nkv1aLCddRx+/gAWTgt5bRQdrYgRsXXk=
+github.com/kcp-dev/apimachinery/v2 v2.34.1/go.mod h1:Ofl5G63tVCGIjnjOjKo3mvveWJpstPrgWdXxmFTEzpE=
 github.com/kcp-dev/logicalcluster/v3 v3.0.5 h1:JbYakokb+5Uinz09oTXomSUJVQsqfxEvU4RyHUYxHOU=
 github.com/kcp-dev/logicalcluster/v3 v3.0.5/go.mod h1:EWBUBxdr49fUB1cLMO4nOdBWmYifLbP1LfoL20KkXYY=
 github.com/kcp-dev/multicluster-provider v0.10.0 h1:zHUcu7NCuyWnZqwWMtcyc4czzC0hKNzT39ZIQvXcego=
 github.com/kcp-dev/multicluster-provider v0.10.0/go.mod h1:EEBY/ran6d4tEzPY4hmVVIFYmX9X204LND8vpbobgus=
 github.com/kcp-dev/sdk v0.34.0 h1:ZRRVYmJl8rMDbh1jdMMkvrplVkDeDMhRigoRdnVnmtw=
 github.com/kcp-dev/sdk v0.34.0/go.mod h1:MDrFpDUFkdEKr5+jg6hL2IMAJPU6mzr1Eyf7/B7kfRY=
+github.com/kcp-dev/sdk v0.34.1 h1:UrUSnDo2oGYeDY7Mw42DAwOGm39XZWSIVyGpPDTaMMo=
+github.com/kcp-dev/sdk v0.34.1/go.mod h1:zoBJ+B/X86Em+GuWMmECWFCOKnD8SkYTnl4O6wZKmyU=
 github.com/klauspost/compress v1.19.1 h1:VsB4HPswih7mmZ8WleSFQ75c/Ui1M4trX5oAsJnhSlk=
 github.com/klauspost/compress v1.19.1/go.mod h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ=
 github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
