@@ -111,12 +111,12 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `google.golang.org/genproto/googleapis/api` | `v0.0.0-20260911204522-f61a6ca850bd` | simple-cluster-operator, sshkey-operator |
 | `google.golang.org/genproto/googleapis/rpc` | `v0.0.0-20260911204522-f61a6ca850bd` | simple-cluster-operator, sshkey-operator |
 | `google.golang.org/grpc` | `v1.83.2` | simple-cluster-operator, sshkey-operator |
-| `k8s.io/api` | `v0.37.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `k8s.io/api` | `v0.37.4` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/apiextensions-apiserver` | `v0.37.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/apiserver` | `v0.37.0` | simple-cluster-operator, sshkey-operator |
 | `k8s.io/component-base` | `v0.37.0` | simple-cluster-operator, sshkey-operator |
 | `k8s.io/klog/v2` | `v2.140.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
-| `k8s.io/streaming` | `v0.37.3` | simple-cluster-operator, sshkey-operator |
+| `k8s.io/streaming` | `v0.37.4` | simple-cluster-operator, sshkey-operator |
 | `sigs.k8s.io/apiserver-network-proxy/konnectivity-client` | `v0.36.0` | simple-cluster-operator, sshkey-operator |
 | `sigs.k8s.io/controller-runtime` | `v0.25.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `sigs.k8s.io/multicluster-runtime` | `v0.25.3` | bind-watcher-operator |
@@ -224,7 +224,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `go.opentelemetry.io/otel/metric` | `v1.47.0` | simple-cluster-operator, sshkey-operator |
 | `go.opentelemetry.io/otel/sdk` | `v1.47.0` | simple-cluster-operator, sshkey-operator |
 | `go.opentelemetry.io/otel/trace` | `v1.47.0` | simple-cluster-operator, sshkey-operator |
-| `k8s.io/apimachinery` | `v0.37.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `k8s.io/apimachinery` | `v0.37.4` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/utils` | `v0.0.0-20260707023825-cf1189d6abe3` | bind-watcher-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/utils` | `v0.0.0-20261209134722-0fdc4ec4e9cd` | simple-cluster-operator |
 | `sigs.k8s.io/json` | `v0.0.0-20260909141634-11ed52e25bc5` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
@@ -243,7 +243,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 
 | Dependency | Version | Used by |
 |---|---|---|
-| `k8s.io/client-go` | `v0.37.3` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `k8s.io/client-go` | `v0.37.4` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `k8s.io/kube-openapi` | `v0.0.0-20260721132016-d427ff9ee9ad` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `sigs.k8s.io/yaml` | `v1.6.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 
