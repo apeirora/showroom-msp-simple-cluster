@@ -17,8 +17,8 @@ build-time tooling and are not part of any shipped artefact.
 
 ## Summary
 
-- **163** distinct third-party dependencies across **8** published components.
-- Licences in use: `Apache-2.0` (61), `MIT` (44), `BSD-3-Clause` (32), `Apache-2.0 AND BSD-3-Clause` (15), `Apache-2.0 AND MIT` (5), `Apache-2.0 AND BSD-3-Clause AND MIT` (3), `ISC` (1), `BSD-2-Clause` (1), `Unlicense OR Apache-2.0` (1).
+- **167** distinct third-party dependencies across **8** published components.
+- Licences in use: `Apache-2.0` (61), `MIT` (44), `BSD-3-Clause` (36), `Apache-2.0 AND BSD-3-Clause` (15), `Apache-2.0 AND MIT` (5), `Apache-2.0 AND BSD-3-Clause AND MIT` (3), `ISC` (1), `BSD-2-Clause` (1), `Unlicense OR Apache-2.0` (1).
 - **No copyleft dependencies.** Every licence above is permissive (Apache-2.0, BSD, MIT, ISC), so redistribution under Apache-2.0 carries no source-disclosure obligation.
 
 ## Obligations
@@ -172,7 +172,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `scheduler` | `0.28.0` | ui |
 | `ts-custom-error` | `3.3.1` | ui |
 
-### BSD-3-Clause (32)
+### BSD-3-Clause (36)
 
 | Dependency | Version | Used by |
 |---|---|---|
@@ -188,20 +188,24 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `github.com/pmezard/go-difflib` | `v1.0.1-0.20181226105442-5d4384ee4fb2` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `github.com/spf13/pflag` | `v1.0.10` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/crypto` | `v0.59.0` | simple-cluster-operator |
-| `golang.org/x/crypto` | `v0.60.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `golang.org/x/crypto` | `v0.61.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/exp` | `v0.0.0-20260908205506-85c1c2202aba` | simple-cluster-operator, sshkey-operator |
 | `golang.org/x/mod` | `v0.43.0` | simple-cluster-operator, sshkey-operator |
 | `golang.org/x/net` | `v0.62.0` | bind-watcher-operator, simple-cluster-operator-kind |
-| `golang.org/x/net` | `v0.63.0` | simple-cluster-operator, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `golang.org/x/net` | `v0.63.0` | simple-cluster-operator |
+| `golang.org/x/net` | `v0.64.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/oauth2` | `v0.37.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/sync` | `v0.24.0` | bind-watcher-operator, simple-cluster-operator-kind |
 | `golang.org/x/sync` | `v0.25.0` | simple-cluster-operator, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/sys` | `v0.49.0` | bind-watcher-operator, simple-cluster-operator-kind |
-| `golang.org/x/sys` | `v0.50.0` | simple-cluster-operator, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `golang.org/x/sys` | `v0.50.0` | simple-cluster-operator |
+| `golang.org/x/sys` | `v0.51.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/term` | `v0.47.0` | bind-watcher-operator, simple-cluster-operator-kind |
-| `golang.org/x/term` | `v0.48.0` | simple-cluster-operator, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `golang.org/x/term` | `v0.48.0` | simple-cluster-operator |
+| `golang.org/x/term` | `v0.49.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/text` | `v0.43.0` | bind-watcher-operator, simple-cluster-operator-kind |
-| `golang.org/x/text` | `v0.44.0` | simple-cluster-operator, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
+| `golang.org/x/text` | `v0.44.0` | simple-cluster-operator |
+| `golang.org/x/text` | `v0.45.0` | simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/time` | `v0.16.0` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `golang.org/x/tools` | `v0.53.0` | simple-cluster-operator, sshkey-operator |
 | `google.golang.org/protobuf` | `v1.36.12` | bind-watcher-operator, simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
