@@ -70,8 +70,8 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `@ui5/webcomponents-icons-business-suite` | `2.29.0` | ui |
 | `@ui5/webcomponents-icons-tnt` | `2.29.0` | ui |
 | `@ui5/webcomponents-localization` | `2.29.0` | ui |
-| `@ui5/webcomponents-react` | `2.29.0` | ui |
-| `@ui5/webcomponents-react-base` | `2.29.0` | ui |
+| `@ui5/webcomponents-react` | `2.29.1` | ui |
+| `@ui5/webcomponents-react-base` | `2.29.1` | ui |
 | `@ui5/webcomponents-theming` | `2.29.0` | ui |
 | `cel.dev/expr` | `v0.25.3` | simple-cluster-operator, sshkey-operator |
 | `github.com/Masterminds/goutils` | `v1.1.1` | simple-cluster-operator |
@@ -127,8 +127,8 @@ in the Go module cache and is recorded in `OVERRIDES` in
 
 | Dependency | Version | Used by |
 |---|---|---|
-| `@tanstack/react-virtual` | `3.14.26` | ui |
-| `@tanstack/virtual-core` | `3.19.11` | ui |
+| `@tanstack/react-virtual` | `3.14.32` | ui |
+| `@tanstack/virtual-core` | `3.19.17` | ui |
 | `@types/jquery` | `3.5.34` | ui |
 | `@types/openui5` | `1.153.0` | ui |
 | `@types/qunit` | `2.19.14` | ui |
