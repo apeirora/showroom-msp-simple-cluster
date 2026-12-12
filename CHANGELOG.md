@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.6](https://github.com/apeirora/showroom-msp-simple-cluster/compare/v1.2.5...v1.2.6) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update k8s.io/utils digest to 0fdc4ec ([#332](https://github.com/apeirora/showroom-msp-simple-cluster/issues/332)) ([96b9b4c](https://github.com/apeirora/showroom-msp-simple-cluster/commit/96b9b4ca3c9c4d0e02add0b9785ecce73d42bd88))
+* **deps:** update kubernetes monorepo to v0.37.4 ([#331](https://github.com/apeirora/showroom-msp-simple-cluster/issues/331)) ([39f76d7](https://github.com/apeirora/showroom-msp-simple-cluster/commit/39f76d713b88077a3ceb85aeff95c191650d948b))
+* **deps:** update module github.com/kcp-dev/sdk to v0.34.1 ([#334](https://github.com/apeirora/showroom-msp-simple-cluster/issues/334)) ([ee71b6d](https://github.com/apeirora/showroom-msp-simple-cluster/commit/ee71b6d769676125dfd0d8c9549c03d2cc31e674))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.36.0 ([#324](https://github.com/apeirora/showroom-msp-simple-cluster/issues/324)) ([2e65a32](https://github.com/apeirora/showroom-msp-simple-cluster/commit/2e65a321a4a3fd8d77d67d69a9fcf0af115b7701))
+* **deps:** update module github.com/onsi/gomega to v1.45.0 ([#325](https://github.com/apeirora/showroom-msp-simple-cluster/issues/325)) ([a385f6c](https://github.com/apeirora/showroom-msp-simple-cluster/commit/a385f6c82a6936643a0103c6ae77e16af212b76a))
+* **deps:** update module golang.org/x/crypto to v0.61.0 ([#336](https://github.com/apeirora/showroom-msp-simple-cluster/issues/336)) ([0deb6f5](https://github.com/apeirora/showroom-msp-simple-cluster/commit/0deb6f51f5cc22e702f472be7d3c89e92eadbd63))
+* **deps:** update module sigs.k8s.io/multicluster-runtime to v0.25.3 ([#322](https://github.com/apeirora/showroom-msp-simple-cluster/issues/322)) ([990eacf](https://github.com/apeirora/showroom-msp-simple-cluster/commit/990eacf4d20532cda2a3d2842c31cbc3411af61b))
+
 ## [1.2.5](https://github.com/apeirora/showroom-msp-simple-cluster/compare/v1.2.4...v1.2.5) (2026-12-08)
 
 
