@@ -839,9 +839,16 @@ func (r *UbuntuClusterReconciler) waitForSecret(ctx context.Context, cluster *ub
 }
 
 func (r *UbuntuClusterReconciler) fail(ctx context.Context, cluster *ubuntuv1alpha1.UbuntuCluster, reason, msg string) (ctrl.Result, error) {
+	return r.failWithConditions(ctx, cluster, reason, msg)
+}
+
+func (r *UbuntuClusterReconciler) failWithConditions(ctx context.Context, cluster *ubuntuv1alpha1.UbuntuCluster, reason, msg string, extra ...metav1.Condition) (ctrl.Result, error) {
 	patch := client.MergeFrom(cluster.DeepCopy())
 	cluster.Status.Phase = ubuntuv1alpha1.PhaseFailed
 	cluster.Status.Message = "Failed: " + reason + ": " + msg
+	for _, c := range extra {
+		apimeta.SetStatusCondition(&cluster.Status.Conditions, c)
+	}
 	apimeta.SetStatusCondition(&cluster.Status.Conditions, metav1.Condition{
 		Type:    ubuntuv1alpha1.ConditionError,
 		Status:  metav1.ConditionTrue,

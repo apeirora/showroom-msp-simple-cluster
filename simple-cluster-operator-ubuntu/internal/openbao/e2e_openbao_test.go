@@ -137,13 +137,31 @@ func TestOpenBaoNamespaceE2E(t *testing.T) {
 		return resp.StatusCode, out
 	}
 
-	// Wait for OpenBao health endpoint.
+	// Wait for OpenBao health endpoint (tolerate transient transport errors while listening).
+	healthy := false
+	var lastHealthErr error
+	var lastHealthCode int
 	for i := 0; i < 30; i++ {
-		code, _ := baoReq(http.MethodGet, "", "", "sys/health", nil, nil)
-		if code == 200 {
-			break
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr+"/v1/sys/health", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := httpClient.Do(req)
+		if err == nil {
+			lastHealthCode = resp.StatusCode
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				healthy = true
+				break
+			}
+			lastHealthErr = nil
+		} else {
+			lastHealthErr = err
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+	if !healthy {
+		t.Fatalf("timed out waiting for OpenBao health (lastCode=%d, lastErr=%v)", lastHealthCode, lastHealthErr)
 	}
 
 	// Provision three namespaces mimicking openbao-kcp-operator v0.5.0:

@@ -96,10 +96,18 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 		return nil, nil
 	}
 
-	// Platform mode (explicit SCPC opt-out or discovery flag off): record the
-	// platform default or explicit override without querying OpenBaoNamespace.
-	// The ubuntu operator still enforces OpenBao permissions fail-closed.
-	if !r.usesAccountOpenBaoDiscovery(scpc) {
+	// Once locked to an account OpenBaoNamespace before child creation, keep the
+	// recorded account resolution stable even if the SCPC switches back to
+	// Platform mode or another OpenBaoNamespace is added later.
+	if st := sc.Status.Encryption; st != nil && st.Namespace != "" && st.OpenBaoNamespaceRef != "" {
+		return nil, nil
+	}
+
+	// Platform mode (explicit SCPC opt-out or discovery flag off), or an already
+	// provisioned child without an account lock (existing platform-encrypted
+	// cluster when the SCPC later switches to Account mode): record/preserve
+	// platform placement without claiming an account namespace for existing keys.
+	if !r.usesAccountOpenBaoDiscovery(scpc) || len(sc.Status.AccountResources) > 0 || len(sc.Status.Resources) > 0 {
 		desired := &showroomv1alpha1.SimpleClusterEncryptionStatus{
 			Provider:        showroomv1alpha1.EncryptionProviderOpenBao,
 			Namespace:       sc.Spec.Encryption.Provider.Namespace,
@@ -115,12 +123,6 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 				return &ctrl.Result{}, err
 			}
 		}
-		return nil, nil
-	}
-
-	// Once locked before child creation, keep the recorded account resolution
-	// stable so a newly added OpenBaoNamespace cannot hijack an existing cluster.
-	if st := sc.Status.Encryption; st != nil && st.Namespace != "" && st.OpenBaoNamespaceRef != "" {
 		return nil, nil
 	}
 
@@ -496,5 +498,8 @@ func (r *SimpleClusterReconciler) failOpenBaoEncryption(
 	if requeue {
 		return ctrl.Result{RequeueAfter: scRequeueWorking}, nil
 	}
-	return ctrl.Result{}, nil
+	// Bounded retry so repairable account prerequisites (accepting the
+	// permission claim, creating/labelling an OpenBaoNamespace, enabling
+	// Transit) recover without requiring a SimpleCluster spec mutation.
+	return ctrl.Result{RequeueAfter: scRequeueReady}, nil
 }

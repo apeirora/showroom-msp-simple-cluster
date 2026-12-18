@@ -85,7 +85,7 @@ func TestBeginAndCleanupEncryptionWithAccountNamespaceAndAppRoleSecret(t *testin
 	cluster.Spec.Encryption.Provider.Namespace = "kcp_orgs_showroom_team-a/sub_kms"
 	cluster.Spec.Encryption.Provider.TransitMount = "transit"
 	cluster.Spec.Encryption.Provider.ApproleMount = "approle"
-	cluster.Spec.Encryption.Provider.CredentialsSecretRef = &corev1.LocalObjectReference{Name: "kms-approle"}
+	cluster.Spec.Encryption.Provider.CredentialsSecretRef = &api.OpenBaoCredentialsSecretRef{Name: "kms-approle"}
 
 	sec := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "kms-approle", Namespace: cluster.Namespace},
@@ -176,7 +176,7 @@ func TestBeginEncryptionFailsClosedOnAccessDeniedAndUnavailableNamespace(t *test
 			cluster := encryptedFixture()
 			cluster.Spec.Encryption.Provider.Namespace = tc.namespace
 			cluster.Spec.Encryption.Provider.ApproleMount = "approle"
-			cluster.Spec.Encryption.Provider.CredentialsSecretRef = &corev1.LocalObjectReference{Name: "kms-approle"}
+			cluster.Spec.Encryption.Provider.CredentialsSecretRef = &api.OpenBaoCredentialsSecretRef{Name: "kms-approle"}
 			sec := &corev1.Secret{
 				ObjectMeta: metav1.ObjectMeta{Name: "kms-approle", Namespace: cluster.Namespace},
 				Data:       map[string][]byte{"role-id": []byte("r"), "secret-id": []byte("s")},
@@ -205,5 +205,34 @@ func TestBeginEncryptionFailsClosedOnAccessDeniedAndUnavailableNamespace(t *test
 				t.Fatalf("expected EncryptionReady reason=%s, got %+v", tc.wantReason, cond)
 			}
 		})
+	}
+}
+
+func TestFailEncryptionPersistsFalseOverStaleEncryptedCondition(t *testing.T) {
+	ctx := context.Background()
+	cluster := encryptedFixture()
+	cluster.Status.Phase = api.PhaseFailed
+	cluster.Status.Message = "Failed: OpenBaoAccessDenied: permission denied"
+	cluster.Status.Conditions = []metav1.Condition{
+		{Type: api.ConditionEncryptionReady, Status: metav1.ConditionTrue, Reason: "Encrypted", Message: "stale encrypted"},
+		{Type: api.ConditionError, Status: metav1.ConditionTrue, Reason: "OpenBaoAccessDenied", Message: "permission denied"},
+		{Type: api.ConditionReady, Status: metav1.ConditionFalse, Reason: "OpenBaoAccessDenied", Message: "permission denied"},
+	}
+
+	scheme := testScheme(t)
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(cluster).WithObjects(cluster).Build()
+	r := &UbuntuClusterReconciler{Client: cl, Scheme: scheme}
+
+	if _, err := r.failEncryption(ctx, cluster, "OpenBaoAccessDenied", "permission denied"); err != nil {
+		t.Fatalf("failEncryption: %v", err)
+	}
+
+	var stored api.UbuntuCluster
+	if err := cl.Get(ctx, client.ObjectKeyFromObject(cluster), &stored); err != nil {
+		t.Fatal(err)
+	}
+	cond := apimeta.FindStatusCondition(stored.Status.Conditions, api.ConditionEncryptionReady)
+	if cond == nil || cond.Status != metav1.ConditionFalse || cond.Reason != "OpenBaoAccessDenied" {
+		t.Fatalf("expected EncryptionReady=False/OpenBaoAccessDenied persisted, got %+v", cond)
 	}
 }

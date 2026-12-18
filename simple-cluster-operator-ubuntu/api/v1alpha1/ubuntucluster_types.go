@@ -313,7 +313,16 @@ type EncryptionProvider struct {
 	// to Namespace with these credentials instead of its platform JWT role,
 	// enforcing namespace-scoped OpenBao access permissions.
 	// +optional
-	CredentialsSecretRef *corev1.LocalObjectReference `json:"credentialsSecretRef,omitempty"`
+	CredentialsSecretRef *OpenBaoCredentialsSecretRef `json:"credentialsSecretRef,omitempty"`
+}
+
+// OpenBaoCredentialsSecretRef identifies a Secret in the UbuntuCluster's own
+// namespace holding OpenBao AppRole credentials ("role-id" and "secret-id").
+type OpenBaoCredentialsSecretRef struct {
+	// Name of the referent Secret.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Name string `json:"name"`
 }
 
 // EncryptionEnabled reports whether the cluster asked for encryption at rest.

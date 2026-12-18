@@ -185,14 +185,17 @@ authenticates to OpenBao at `X-Vault-Namespace: <resolved-namespace>` with those
 account-scoped credentials (never falling back to the platform JWT role), creates
 a per-cluster least-privilege ACL policy (`sc-kms-plugin-<role>`, requiring no
 `sudo`) and per-cluster AppRole role, and removes both on cluster deletion while
-keeping the Transit key for etcd snapshot restore. Any missing binding,
-unready/unavailable namespace, missing Transit mount, or OpenBao permission
-denial sets `EncryptionReady=False` (and `Error=True` / `Phase=Failed`) with a
-specific reason (`OpenBaoNamespaceUnavailable`, `OpenBaoNamespaceNotReady`,
-`OpenBaoNamespaceAuthUnsupported`, `OpenBaoNamespaceAmbiguous`,
-`OpenBaoTransitUnavailable`, `OpenBaoCredentialsUnavailable`,
-`OpenBaoAccessDenied`) without falling back to another namespace or unencrypted
-storage.
+keeping the Transit key for etcd snapshot restore. Any missing binding, unready/unavailable namespace, missing Transit mount, or
+OpenBao permission denial fails closed with `EncryptionReady=False` and
+`Error=True` — keeping `SimpleCluster` in `Phase=Pending` (blocking child
+creation and retrying with bounded backoff once account prerequisites are
+repaired) or marking `UbuntuCluster` `Phase=Failed` when runtime OpenBao
+operations fail — with a specific reason (`OpenBaoNamespaceUnavailable`,
+`OpenBaoNamespaceNotReady`, `OpenBaoNamespaceAuthUnsupported`,
+`OpenBaoNamespaceAmbiguous`, `OpenBaoTransitUnavailable`,
+`OpenBaoCredentialsUnavailable`, `OpenBaoAccessDenied`,
+`EncryptionNamespaceMismatch`) without falling back to another namespace or
+unencrypted storage.
 
 **Platform wiring.** To enable Account mode in Platform Mesh:
 

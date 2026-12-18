@@ -558,7 +558,7 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("unowned Secret is rejected", func(t *testing.T) {
+	t.Run("unowned Secret is rejected with bounded retry", func(t *testing.T) {
 		sc := &showroomv1alpha1.SimpleCluster{
 			ObjectMeta: metav1.ObjectMeta{Name: "demo-badsec", Namespace: "acct-team-a"},
 			Spec: showroomv1alpha1.SimpleClusterSpec{
@@ -580,11 +580,163 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 		if res == nil || err != nil {
 			t.Fatalf("expected fail-closed result, got res=%v err=%v", res, err)
 		}
+		if res.RequeueAfter <= 0 {
+			t.Fatalf("expected bounded RequeueAfter for repairable prerequisite failure, got %+v", res)
+		}
 		cond := apimeta.FindStatusCondition(sc.Status.Conditions, showroomv1alpha1.ConditionEncryptionReady)
 		if cond == nil || cond.Reason != "OpenBaoCredentialsUnavailable" {
 			t.Fatalf("expected OpenBaoCredentialsUnavailable, got %+v", cond)
 		}
 	})
+
+	t.Run("missing OpenBaoNamespace returns bounded retry", func(t *testing.T) {
+		sc := &showroomv1alpha1.SimpleCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo-empty", Namespace: "acct-team-a"},
+			Spec: showroomv1alpha1.SimpleClusterSpec{
+				Encryption: &showroomv1alpha1.EncryptionSpec{
+					Provider: showroomv1alpha1.EncryptionProvider{Type: showroomv1alpha1.EncryptionProviderOpenBao},
+				},
+			},
+		}
+		r, _ := newTestDiscoveryReconciler(t, sc)
+		kcp := &fakeAccountKCP{bindings: standardAccountBindings(true)}
+		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
+		if res == nil || err != nil {
+			t.Fatalf("expected fail-closed result, got res=%v err=%v", res, err)
+		}
+		if res.RequeueAfter <= 0 {
+			t.Fatalf("expected bounded RequeueAfter when account prerequisites are missing, got %+v", res)
+		}
+		cond := apimeta.FindStatusCondition(sc.Status.Conditions, showroomv1alpha1.ConditionEncryptionReady)
+		if cond == nil || cond.Reason != "OpenBaoNamespaceUnavailable" {
+			t.Fatalf("expected OpenBaoNamespaceUnavailable, got %+v", cond)
+		}
+	})
+
+	t.Run("Account to Platform SCPC flip preserves locked account namespace", func(t *testing.T) {
+		locked := &showroomv1alpha1.SimpleClusterEncryptionStatus{
+			Provider:              showroomv1alpha1.EncryptionProviderOpenBao,
+			Namespace:             "kcp_orgs_showroom_team-a/sub_kms",
+			NamespaceSource:       showroomv1alpha1.EncryptionNamespaceDiscovered,
+			OpenBaoNamespaceRef:   "team-a-kms",
+			TransitMount:          "transit",
+			ApproleMount:          "approle",
+			CredentialsSecretName: "kms-approle",
+		}
+		sc := &showroomv1alpha1.SimpleCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo-locked", Namespace: "acct-team-a"},
+			Spec: showroomv1alpha1.SimpleClusterSpec{
+				Encryption: &showroomv1alpha1.EncryptionSpec{
+					Provider: showroomv1alpha1.EncryptionProvider{Type: showroomv1alpha1.EncryptionProviderOpenBao},
+				},
+			},
+			Status: showroomv1alpha1.SimpleClusterStatus{Encryption: locked.DeepCopy()},
+		}
+		platformSCPC := &showroomv1alpha1.SimpleClusterProviderConfig{
+			ObjectMeta: metav1.ObjectMeta{Name: "cloudferro"},
+			Spec: showroomv1alpha1.SimpleClusterProviderConfigSpec{
+				OpenBaoNamespaceMode: showroomv1alpha1.OpenBaoNamespaceModePlatform,
+			},
+		}
+		r, cl := newTestDiscoveryReconciler(t, sc)
+		kcp := &fakeAccountKCP{}
+		res, err := r.resolveOpenBaoEncryption(ctx, sc, platformSCPC, kcp.newTargetClient(t))
+		if res != nil || err != nil {
+			t.Fatalf("expected locked cluster to proceed without overwrite, got res=%v err=%v", res, err)
+		}
+		var stored showroomv1alpha1.SimpleCluster
+		if err := cl.Get(ctx, client.ObjectKeyFromObject(sc), &stored); err != nil {
+			t.Fatal(err)
+		}
+		if stored.Status.Encryption == nil || *stored.Status.Encryption != *locked {
+			t.Fatalf("locked account encryption was overwritten: got %+v, want %+v", stored.Status.Encryption, locked)
+		}
+	})
+
+	t.Run("Platform to Account SCPC flip preserves existing platform child", func(t *testing.T) {
+		sc := &showroomv1alpha1.SimpleCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo-existing-platform", Namespace: "acct-team-a"},
+			Spec: showroomv1alpha1.SimpleClusterSpec{
+				Encryption: &showroomv1alpha1.EncryptionSpec{
+					Provider: showroomv1alpha1.EncryptionProvider{Type: showroomv1alpha1.EncryptionProviderOpenBao},
+				},
+			},
+			Status: showroomv1alpha1.SimpleClusterStatus{
+				AccountResources: []showroomv1alpha1.AccountResourceStatus{
+					{ResourceName: "cluster", APIVersion: "ubuntu.apeirora.eu/v1alpha1", Kind: "UbuntuCluster", Name: "demo-existing-platform", Namespace: "default"},
+				},
+			},
+		}
+		r, cl := newTestDiscoveryReconciler(t, sc)
+		kcp := &fakeAccountKCP{
+			bindings: standardAccountBindings(true),
+			openBaoNamespaces: []map[string]any{
+				openBaoNamespaceObj("team-a-kms", "", "", "kcp_orgs_showroom_team-a", "kms-approle", true, true, true, nil),
+			},
+			secrets: map[string]map[string]any{"default/kms-approle": operatorSecretObj("default", "kms-approle", "team-a-kms")},
+		}
+		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
+		if res != nil || err != nil {
+			t.Fatalf("expected existing platform child to stay in platform mode, got res=%v err=%v", res, err)
+		}
+		var stored showroomv1alpha1.SimpleCluster
+		if err := cl.Get(ctx, client.ObjectKeyFromObject(sc), &stored); err != nil {
+			t.Fatal(err)
+		}
+		if stored.Status.Encryption == nil ||
+			stored.Status.Encryption.NamespaceSource != showroomv1alpha1.EncryptionNamespacePlatformDefault ||
+			stored.Status.Encryption.Namespace != "" ||
+			stored.Status.Encryption.OpenBaoNamespaceRef != "" {
+			t.Fatalf("existing platform child must not claim account namespace, got %+v", stored.Status.Encryption)
+		}
+	})
+}
+
+func TestEncryptionNamespaceAttestationMismatch(t *testing.T) {
+	sc := &showroomv1alpha1.SimpleCluster{
+		Spec: showroomv1alpha1.SimpleClusterSpec{
+			Encryption: &showroomv1alpha1.EncryptionSpec{
+				Provider: showroomv1alpha1.EncryptionProvider{Type: showroomv1alpha1.EncryptionProviderOpenBao},
+			},
+		},
+		Status: showroomv1alpha1.SimpleClusterStatus{
+			Phase: showroomv1alpha1.PhaseProvisioning,
+			Encryption: &showroomv1alpha1.SimpleClusterEncryptionStatus{
+				Provider:            showroomv1alpha1.EncryptionProviderOpenBao,
+				Namespace:           "kcp_orgs_showroom_team-a/sub_kms",
+				NamespaceSource:     showroomv1alpha1.EncryptionNamespaceDiscovered,
+				OpenBaoNamespaceRef: "kms",
+			},
+		},
+	}
+	scpc := &showroomv1alpha1.SimpleClusterProviderConfig{
+		ObjectMeta: metav1.ObjectMeta{Name: "cloudferro"},
+		Spec: showroomv1alpha1.SimpleClusterProviderConfigSpec{
+			KubeconfigSource:    showroomv1alpha1.KubeconfigSource{ResourceName: "cluster"},
+			EncryptionProviders: []showroomv1alpha1.EncryptionProviderType{showroomv1alpha1.EncryptionProviderOpenBao},
+		},
+	}
+	wrongChild := &unstructured.Unstructured{
+		Object: map[string]any{
+			"status": map[string]any{
+				"encryption": map[string]any{"namespace": "simple-cluster"},
+				"conditions": []any{
+					map[string]any{"type": showroomv1alpha1.ConditionEncryptionReady, "status": "True", "reason": "Encrypted"},
+				},
+			},
+		},
+	}
+	expected := expectedEncryptionNamespace(sc)
+	observed := childEncryptionNamespace(wrongChild)
+	if expected != "kcp_orgs_showroom_team-a/sub_kms" || observed != "simple-cluster" || expected == observed {
+		t.Fatalf("expected namespace mismatch, got expected=%q observed=%q", expected, observed)
+	}
+	setEncryptionCondition(sc, scpc, true, false)
+	setEncryptionNamespaceMismatch(sc, "cluster", expected, observed)
+	cond := apimeta.FindStatusCondition(sc.Status.Conditions, showroomv1alpha1.ConditionEncryptionReady)
+	if cond == nil || cond.Status != metav1.ConditionFalse || cond.Reason != "EncryptionNamespaceMismatch" {
+		t.Fatalf("expected EncryptionNamespaceMismatch, got %+v", cond)
+	}
 }
 
 func TestPropagateChildEncryptionFailure(t *testing.T) {

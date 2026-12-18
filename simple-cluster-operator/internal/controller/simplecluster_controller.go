@@ -368,16 +368,27 @@ func (r *SimpleClusterReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	aggregate := aggregatePhase(order, statuses)
 
 	// Encryption: the SCPC's declaration admits the request; it is not proof.
-	// The kubeconfig resource itself must report EncryptionReady=True before
-	// the cluster counts as Ready and before any kubeconfig leaves here.
+	// The kubeconfig resource itself must report EncryptionReady=True — and,
+	// when a specific OpenBao namespace was resolved or requested, must attest
+	// to that exact namespace — before the cluster counts as Ready and before
+	// any kubeconfig leaves here.
 	kcName := scpc.Spec.KubeconfigSource.ResourceName
-	encTargetReady, encObserved := false, false
+	encTargetReady, encObserved, encNamespaceMismatch := false, false, false
+	var encObservedNS string
+	expectedNS := expectedEncryptionNamespace(&sc)
 	if sc.Spec.EncryptionEnabled() {
 		if kcStatus := statuses[kcName]; kcStatus != nil && kcStatus.Phase == showroomv1alpha1.PhaseReady {
 			encTargetReady = true
 		}
 		if kcLive, ok := live[kcName]; ok && len(kcLive) > 0 {
-			encObserved = encryptionReadyObserved(kcLive[0])
+			if encryptionReadyObserved(kcLive[0]) {
+				encObservedNS = childEncryptionNamespace(kcLive[0])
+				if expectedNS != "" && encObservedNS != expectedNS {
+					encNamespaceMismatch = true
+				} else {
+					encObserved = true
+				}
+			}
 		}
 		if aggregate == showroomv1alpha1.PhaseReady && !encObserved {
 			aggregate = showroomv1alpha1.PhaseProvisioning
@@ -403,7 +414,10 @@ func (r *SimpleClusterReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if aggregate == showroomv1alpha1.PhaseReady {
 		cond.Status = metav1.ConditionTrue
 	}
-	if sc.Spec.EncryptionEnabled() && encTargetReady && !encObserved {
+	if sc.Spec.EncryptionEnabled() && encNamespaceMismatch {
+		cond.Reason = "EncryptionNamespaceMismatch"
+		cond.Message = fmt.Sprintf("%s verified encryption in namespace %q instead of expected %q", kcName, encObservedNS, expectedNS)
+	} else if sc.Spec.EncryptionEnabled() && encTargetReady && !encObserved {
 		cond.Reason = "EncryptionNotVerified"
 		cond.Message = fmt.Sprintf("%s reports Ready without an EncryptionReady=True condition", kcName)
 	}
@@ -411,7 +425,9 @@ func (r *SimpleClusterReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	apimeta.RemoveStatusCondition(&sc.Status.Conditions, showroomv1alpha1.ConditionError)
 	setAutoscalingCondition(&sc, &scpc)
 	setEncryptionCondition(&sc, &scpc, encTargetReady, encObserved)
-	if kcLive, ok := live[kcName]; ok && len(kcLive) > 0 && !encObserved {
+	if encNamespaceMismatch {
+		setEncryptionNamespaceMismatch(&sc, kcName, expectedNS, encObservedNS)
+	} else if kcLive, ok := live[kcName]; ok && len(kcLive) > 0 && !encObserved {
 		propagateChildEncryptionFailure(&sc, kcLive[0])
 	}
 
@@ -973,6 +989,34 @@ func setEncryptionCondition(
 			scpc.Spec.KubeconfigSource.ResourceName)
 	}
 	apimeta.SetStatusCondition(&sc.Status.Conditions, cond)
+}
+
+func setEncryptionNamespaceMismatch(sc *showroomv1alpha1.SimpleCluster, resourceName, expectedNS, observedNS string) {
+	apimeta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{
+		Type:   showroomv1alpha1.ConditionEncryptionReady,
+		Status: metav1.ConditionFalse,
+		Reason: "EncryptionNamespaceMismatch",
+		Message: fmt.Sprintf("%s verified encryption in namespace %q instead of expected %q; not handing out its kubeconfig",
+			resourceName, observedNS, expectedNS),
+	})
+}
+
+func expectedEncryptionNamespace(sc *showroomv1alpha1.SimpleCluster) string {
+	if sc.Status.Encryption != nil && sc.Status.Encryption.Namespace != "" {
+		return strings.TrimSpace(sc.Status.Encryption.Namespace)
+	}
+	if sc.Spec.Encryption != nil {
+		return strings.TrimSpace(sc.Spec.Encryption.Provider.Namespace)
+	}
+	return ""
+}
+
+func childEncryptionNamespace(obj *unstructured.Unstructured) string {
+	if obj == nil {
+		return ""
+	}
+	ns, _, _ := unstructured.NestedString(obj.Object, "status", "encryption", "namespace")
+	return strings.TrimSpace(ns)
 }
 
 // propagateChildEncryptionFailure copies a non-Provisioning EncryptionReady=False

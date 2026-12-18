@@ -210,6 +210,9 @@ func New(cfg Config) (*Client, error) {
 		http: &http.Client{
 			Timeout:   cfg.Timeout,
 			Transport: &http.Transport{TLSClientConfig: tlsCfg, Proxy: http.ProxyFromEnvironment},
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}, nil
 }

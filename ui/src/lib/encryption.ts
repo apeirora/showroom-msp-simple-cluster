@@ -87,15 +87,22 @@ const displayAddress = (address: string): string => {
 
 /**
  * One line answering "where are the keys stored?" for a provider type, from
- * deployment configuration. Without configuration the line says so instead
- * of guessing: the portal has no way to read the operator's settings.
+ * deployment configuration and (when reported on the cluster) its resolved
+ * OpenBao namespace. Without configuration or a resolved namespace the line
+ * says so instead of guessing: the portal has no way to read the operator's
+ * settings.
  */
-export const keyStoreSummary = (type: string, info?: KeyStoreInfo): string => {
+export const keyStoreSummary = (
+  type: string,
+  info?: KeyStoreInfo,
+  resolvedNamespace?: string
+): string => {
   const name = info?.name?.trim() || type;
+  const ns = resolvedNamespace?.trim() || info?.namespace?.trim();
   const parts: string[] = [];
   if (info?.address?.trim()) parts.push(`${name} at ${displayAddress(info.address.trim())}`);
   else parts.push(name);
-  if (info?.namespace?.trim()) parts.push(`namespace ${info.namespace.trim()}`);
+  if (ns) parts.push(`namespace ${ns}`);
   if (parts.length === 1 && !info?.address?.trim()) {
     return `${name}, operated by the platform; its location is not published for this portal`;
   }

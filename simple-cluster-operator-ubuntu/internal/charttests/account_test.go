@@ -85,7 +85,7 @@ func TestAccountPublishedResources(t *testing.T) {
 		refs              map[string]string
 	}{
 		{"sshkeys", "SSHKey", "sshkeys.apeirora.eu", map[string]string{"spec.exportToSecret.name": "service", "spec.passPhaseSecret.name": "kcp"}},
-		{"ubuntuclusters", "UbuntuCluster", "ubuntu.apeirora.eu", map[string]string{"status.kubeconfigSecretRef.name": "service", "spec.ssh.privateKeySecretRef.name": "kcp", "spec.ssh.passwordSecretRef.name": "kcp", "spec.controlPlane.hosts.#.passwordSecretRef.name": "kcp", "spec.workers.hosts.#.passwordSecretRef.name": "kcp"}},
+		{"ubuntuclusters", "UbuntuCluster", "ubuntu.apeirora.eu", map[string]string{"status.kubeconfigSecretRef.name": "service", "spec.ssh.privateKeySecretRef.name": "kcp", "spec.ssh.passwordSecretRef.name": "kcp", "spec.controlPlane.hosts.#.passwordSecretRef.name": "kcp", "spec.workers.hosts.#.passwordSecretRef.name": "kcp", "spec.encryption.provider.credentialsSecretRef.name": "kcp"}},
 	} {
 		obj := objects["PublishedResource/publish-"+resource.name]
 		if obj == nil {

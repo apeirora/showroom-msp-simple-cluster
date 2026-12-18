@@ -213,11 +213,13 @@ spec:
                           enforcing namespace-scoped OpenBao access permissions.
                         properties:
                           name:
-                            default: ""
-                            description: Name of the referent.
+                            description: Name of the referent Secret.
+                            maxLength: 253
+                            minLength: 1
                             type: string
+                        required:
+                        - name
                         type: object
-                        x-kubernetes-map-type: atomic
                       keyRotationPeriod:
                         description: |-
                           KeyRotationPeriod rotates the cluster's key automatically at this

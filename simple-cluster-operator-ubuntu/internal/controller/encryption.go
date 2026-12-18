@@ -359,10 +359,9 @@ func isPermanentKeyError(err error) bool {
 // failEncryption is fail with the EncryptionReady condition set to False
 // for the same reason, so no stale "Encrypted" survives a failure.
 func (r *UbuntuClusterReconciler) failEncryption(ctx context.Context, cluster *ubuntuv1alpha1.UbuntuCluster, reason, msg string) (ctrl.Result, error) {
-	apimeta.SetStatusCondition(&cluster.Status.Conditions, metav1.Condition{
+	return r.failWithConditions(ctx, cluster, reason, msg, metav1.Condition{
 		Type: ubuntuv1alpha1.ConditionEncryptionReady, Status: metav1.ConditionFalse, Reason: reason, Message: msg,
 	})
-	return r.fail(ctx, cluster, reason, msg)
 }
 
 // encryptionPending keeps the cluster Provisioning with an explicit
