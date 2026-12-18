@@ -35,9 +35,9 @@ const (
 	// workspace contains more than one AppRole-enabled OpenBaoNamespace.
 	LabelOpenBaoKMSDefault = "showroom.apeirora.eu/simplecluster-kms-default"
 
-	openBaoOperatorManagedByLabel = "app.kubernetes.io/managed-by"
-	openBaoOperatorInstanceLabel  = "app.kubernetes.io/instance"
-	openBaoOperatorName           = "openbao-operator"
+	openBaoOperatorManagedByLabel       = "app.kubernetes.io/managed-by"
+	openBaoOperatorInstanceLabel        = "app.kubernetes.io/instance"
+	openBaoOperatorName                 = "openbao-operator"
 	openBaoNamespacePrefixKCP           = "kcp_"
 	openBaoNamespacePrefixSub           = "sub_"
 	defaultOpenBaoApproleMount          = "approle"
