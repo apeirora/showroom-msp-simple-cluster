@@ -166,6 +166,19 @@ describe('detail view key storage line', () => {
     expect(screen.getByText(/Keys: OpenBao at openbao\.cc-d2\.showroom\.apeirora\.eu, namespace simple-cluster\. One Transit key per cluster/)).toBeTruthy();
   });
 
+  it('prefers the cluster resolved OpenBao namespace over the static platform default', () => {
+    const accountCluster: SimpleCluster = {
+      ...cluster({ encryption: { provider: { type: 'OpenBao' } } } as SimpleCluster['spec']),
+      status: {
+        phase: 'Ready',
+        encryption: { namespace: 'kcp_orgs_showroom_team-a/sub_kms', namespaceSource: 'Discovered' },
+        conditions: [{ type: 'EncryptionReady', status: 'True', reason: 'Encrypted', message: 'ok', lastTransitionTime: '2026-10-23T00:00:00Z' }]
+      }
+    };
+    render(<ClusterDetail open cluster={accountCluster} onClose={() => undefined} encryptionKeyStores={{ OpenBao: openBao }} />);
+    expect(screen.getByText(/Keys: OpenBao at openbao\.cc-d2\.showroom\.apeirora\.eu, namespace kcp_orgs_showroom_team-a\/sub_kms\./)).toBeTruthy();
+  });
+
   it('says the location is not published without configuration, and nothing without a request', () => {
     render(<ClusterDetail open cluster={cluster({ encryption: { provider: { type: 'OpenBao' } } } as SimpleCluster['spec'])} onClose={() => undefined} />);
     expect(screen.getByText(/Keys: OpenBao, operated by the platform/)).toBeTruthy();

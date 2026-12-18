@@ -8,7 +8,10 @@ metadata:
       [{"group":"","resource":"namespaces","all":true},
        {"group":"","resource":"events","all":true},
        {"group":"","resource":"secrets","all":true},
-       {"group":"apis.kcp.io","resource":"apibindings","all":true}]
+       {"group":"apis.kcp.io","resource":"apibindings","all":true}
+       {{- if and .Values.openbao .Values.openbao.apiExportIdentityHash -}}
+       ,{"group":"openbao.apeiro.dev","resource":"openbaonamespaces","identityHash":{{ .Values.openbao.apiExportIdentityHash | quote }},"all":true}
+       {{- end -}}]
   labels:
     ui.platform-mesh.io/content-for: simpleclusters.showroom.apeirora.eu
 spec:
@@ -27,3 +30,9 @@ spec:
     - group: apis.kcp.io
       resource: apibindings
       verbs: [get, list, watch]
+    {{- if and .Values.openbao .Values.openbao.apiExportIdentityHash }}
+    - group: openbao.apeiro.dev
+      resource: openbaonamespaces
+      identityHash: {{ .Values.openbao.apiExportIdentityHash | quote }}
+      verbs: [get, list, watch]
+    {{- end }}

@@ -233,6 +233,21 @@ spec:
                 required:
                 - resourceName
                 type: object
+              openBaoNamespaceMode:
+                description: |-
+                  OpenBaoNamespaceMode selects how OpenBao namespaces are resolved for
+                  encrypted SimpleClusters using this SCPC:
+                    - "Account": discover the account's OpenBaoNamespace CR in KCP (or
+                      resolve spec.encryption.provider.namespace strictly within the same
+                      account workspace) before creating any child resources, failing closed
+                      when unavailable or denied.
+                    - "Platform": use the provider operator's platform tenancy (forwarding
+                      an explicit spec.encryption.provider.namespace override if provided).
+                  When unset, the operator's --openbao-namespace-discovery flag decides.
+                enum:
+                - Account
+                - Platform
+                type: string
               profiles:
                 description: |-
                   Profiles is the closed set of machine types this SCPC offers. An input
@@ -465,6 +480,7 @@ spec:
                       format: date-time
                       type: string
                     message:
+                      default: ""
                       description: |-
                         message is a human readable message indicating details about the transition.
                         This may be an empty string.
@@ -503,7 +519,6 @@ spec:
                       type: string
                   required:
                   - lastTransitionTime
-                  - message
                   - reason
                   - status
                   - type

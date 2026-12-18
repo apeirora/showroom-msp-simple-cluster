@@ -107,6 +107,61 @@ type EncryptionProvider struct {
 	// +optional
 	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1h')",message="keyRotationPeriod must be at least 1h"
 	KeyRotationPeriod *metav1.Duration `json:"keyRotationPeriod,omitempty"`
+
+	// Namespace explicitly selects the OpenBao namespace to use for this
+	// cluster, overriding automatic discovery of the account's OpenBaoNamespace.
+	// In Account mode this must match an OpenBaoNamespace resource (by metadata.name
+	// or resolved OpenBao path) in the same KCP account workspace; an override
+	// cannot select another account's namespace or bypass OpenBao permissions.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9_./-]*$`
+	// +kubebuilder:validation:XValidation:rule="!self.contains('..') && !self.startsWith('/') && !self.endsWith('/')",message="namespace must not contain '..' or leading/trailing '/'"
+	Namespace string `json:"namespace,omitempty"`
+}
+
+// EncryptionNamespaceSource records how the OpenBao namespace was selected.
+// +kubebuilder:validation:Enum=Discovered;Override;PlatformDefault
+type EncryptionNamespaceSource string
+
+const (
+	// EncryptionNamespaceDiscovered means the operator automatically discovered
+	// the account's OpenBaoNamespace resource.
+	EncryptionNamespaceDiscovered EncryptionNamespaceSource = "Discovered"
+	// EncryptionNamespaceOverride means spec.encryption.provider.namespace
+	// explicitly selected the namespace, taking precedence over discovery.
+	EncryptionNamespaceOverride EncryptionNamespaceSource = "Override"
+	// EncryptionNamespacePlatformDefault means the SCPC uses the platform-level
+	// OpenBao tenancy configured on the provider operator.
+	EncryptionNamespacePlatformDefault EncryptionNamespaceSource = "PlatformDefault"
+)
+
+// SimpleClusterEncryptionStatus records the resolved encryption target locked
+// before any cluster infrastructure is provisioned. It names objects only,
+// never credential values.
+type SimpleClusterEncryptionStatus struct {
+	// Provider echoes spec.encryption.provider.type.
+	Provider EncryptionProviderType `json:"provider"`
+	// Namespace is the resolved OpenBao namespace path (X-Vault-Namespace).
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+	// NamespaceSource records whether Namespace was Discovered, Override, or PlatformDefault.
+	// +optional
+	NamespaceSource EncryptionNamespaceSource `json:"namespaceSource,omitempty"`
+	// OpenBaoNamespaceRef is the metadata.name of the account's OpenBaoNamespace
+	// CR when resolved from the KCP account workspace.
+	// +optional
+	OpenBaoNamespaceRef string `json:"openBaoNamespaceRef,omitempty"`
+	// TransitMount is the OpenBao Transit mount path selected for this cluster.
+	// +optional
+	TransitMount string `json:"transitMount,omitempty"`
+	// ApproleMount is the OpenBao AppRole mount path selected for this cluster.
+	// +optional
+	ApproleMount string `json:"approleMount,omitempty"`
+	// CredentialsSecretName is the name of the account-workspace Secret holding
+	// the namespace's AppRole credentials (in the SimpleCluster's namespace).
+	// +optional
+	CredentialsSecretName string `json:"credentialsSecretName,omitempty"`
 }
 
 // EncryptionEnabled reports whether the SC asked for encryption at rest.
@@ -375,6 +430,11 @@ type SimpleClusterStatus struct {
 	// migrate resources mid-flight.
 	// +optional
 	ProviderConfigRef *corev1.LocalObjectReference `json:"providerConfigRef,omitempty"`
+
+	// Encryption records the resolved OpenBao namespace and mount details locked
+	// before child resources are created. Present only when spec.encryption is set.
+	// +optional
+	Encryption *SimpleClusterEncryptionStatus `json:"encryption,omitempty"`
 
 	// TargetCluster identifies where the resources live: SCPC name (for remote)
 	// or "local".

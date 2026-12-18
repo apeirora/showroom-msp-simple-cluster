@@ -60,7 +60,9 @@ describe('listSimpleClusters on a gateway schema without spec.encryption', () =>
   const items = [{ metadata: { name: 'c1', namespace: 'team-a' }, spec: {} }];
   const listReply = reply({ data: { showroom_apeirora_eu: { v1alpha1: { SimpleClusters: { items } } } } });
   const unknownField = reply({ errors: [{ message: 'Cannot query field "encryption" on type "ShowroomApeiroraEuV1alpha1SimpleClusterSpec".' }] });
-  const selectsEncryption = (call: number) => sentBody(call).query.includes('encryption { provider { type keyRotationPeriod } }');
+  const selectsEncryption = (call: number) =>
+    sentBody(call).query.includes('encryption { provider { type keyRotationPeriod } }') &&
+    sentBody(call).query.includes('encryption { namespace namespaceSource }');
   let warn: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
   afterEach(() => warn.mockRestore());
@@ -178,9 +180,22 @@ describe('encryptionView', () => {
       [{ type: 'EncryptionReady', status: 'False', reason: 'Provisioning', message: 'waiting' }]))).toMatchObject({ state: 'Critical', detail: 'waiting' });
   });
 
-  it('is verified on EncryptionReady=True and carries the rotation period', () => {
+  it('is verified on EncryptionReady=True and carries the rotation period and resolved namespace', () => {
     expect(encryptionView(sc({ encryption: { provider: { type: 'OpenBao', keyRotationPeriod: '720h' } } },
       [{ type: 'EncryptionReady', status: 'True', reason: 'Encrypted', message: 'ok' }]))).toMatchObject({ state: 'Positive', keyRotationPeriod: '720h', detail: 'ok' });
+    const withNS: SimpleCluster = {
+      metadata: { name: 'x' },
+      spec: { encryption: { provider: { type: 'OpenBao' } } },
+      status: {
+        encryption: { namespace: 'kcp_orgs_showroom_team-a/sub_kms', namespaceSource: 'Discovered' },
+        conditions: [{ type: 'EncryptionReady', status: 'True', reason: 'Encrypted', message: 'ok' }]
+      }
+    };
+    expect(encryptionView(withNS)).toMatchObject({
+      state: 'Positive',
+      namespace: 'kcp_orgs_showroom_team-a/sub_kms',
+      namespaceSource: 'Discovered'
+    });
   });
 
   it('is negative when refused or not verified by the provider', () => {

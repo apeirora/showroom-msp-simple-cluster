@@ -354,7 +354,29 @@ type SimpleClusterProviderConfigSpec struct {
 	// +optional
 	// +listType=set
 	EncryptionProviders []EncryptionProviderType `json:"encryptionProviders,omitempty"`
+
+	// OpenBaoNamespaceMode selects how OpenBao namespaces are resolved for
+	// encrypted SimpleClusters using this SCPC:
+	//   - "Account": discover the account's OpenBaoNamespace CR in KCP (or
+	//     resolve spec.encryption.provider.namespace strictly within the same
+	//     account workspace) before creating any child resources, failing closed
+	//     when unavailable or denied.
+	//   - "Platform": use the provider operator's platform tenancy (forwarding
+	//     an explicit spec.encryption.provider.namespace override if provided).
+	// When unset, the operator's --openbao-namespace-discovery flag decides.
+	// +optional
+	OpenBaoNamespaceMode OpenBaoNamespaceMode `json:"openBaoNamespaceMode,omitempty"`
 }
+
+// OpenBaoNamespaceMode selects account-workspace OpenBaoNamespace discovery vs
+// platform-level tenancy for an SCPC.
+// +kubebuilder:validation:Enum=Account;Platform
+type OpenBaoNamespaceMode string
+
+const (
+	OpenBaoNamespaceModeAccount  OpenBaoNamespaceMode = "Account"
+	OpenBaoNamespaceModePlatform OpenBaoNamespaceMode = "Platform"
+)
 
 // SupportsEncryption reports whether this SCPC honors the given provider.
 func (s *SimpleClusterProviderConfigSpec) SupportsEncryption(t EncryptionProviderType) bool {

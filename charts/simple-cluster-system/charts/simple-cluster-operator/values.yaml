@@ -105,3 +105,8 @@ kcpAccount:
   enabled: true
   secretName: pm-kubeconfig
   apiExportName: simpleclusters.showroom.apeirora.eu
+
+# Automatically discover each account's OpenBaoNamespace CR in KCP when
+# SCPC.spec.openBaoNamespaceMode is unset (apeirora/showroom#943).
+openbao:
+  namespaceDiscovery: false

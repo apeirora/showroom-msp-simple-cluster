@@ -306,7 +306,7 @@ func scContext(sc *showroomv1alpha1.SimpleCluster) map[string]any {
 			ctxKeyRequested: nodeResourcesContext(sc.Spec.Workers.Requested),
 		}
 	}
-	scCtx["encryption"] = encryptionContext(sc.Spec.Encryption)
+	scCtx["encryption"] = encryptionContext(sc.Spec.Encryption, sc.Status.Encryption)
 	return scCtx
 }
 
@@ -314,18 +314,45 @@ func scContext(sc *showroomv1alpha1.SimpleCluster) map[string]any {
 // populated (templates render with missingkey=error), so a template can gate
 // its KMS parts on .SC.encryption.enabled. keyRotationPeriod is a Go duration
 // string ("720h0m0s"), or "" when the key is not rotated automatically.
-func encryptionContext(enc *showroomv1alpha1.EncryptionSpec) map[string]any {
+// Resolved namespace, mount, and credentials fields come from status.encryption
+// (populated before child rendering); an explicit spec.encryption.provider.namespace
+// override is reflected immediately when status.encryption has not yet been stamped.
+func encryptionContext(enc *showroomv1alpha1.EncryptionSpec, status *showroomv1alpha1.SimpleClusterEncryptionStatus) map[string]any {
 	if enc == nil {
-		return map[string]any{"enabled": false, "provider": "", "keyRotationPeriod": ""}
+		return map[string]any{
+			"enabled":               false,
+			"provider":              "",
+			"keyRotationPeriod":     "",
+			"namespace":             "",
+			"transitMount":          "",
+			"approleMount":          "",
+			"credentialsSecretName": "",
+		}
 	}
 	period := ""
 	if enc.Provider.KeyRotationPeriod != nil {
 		period = enc.Provider.KeyRotationPeriod.Duration.String()
 	}
+	ns := enc.Provider.Namespace
+	transitMount := ""
+	approleMount := ""
+	credSecret := ""
+	if status != nil {
+		if status.Namespace != "" {
+			ns = status.Namespace
+		}
+		transitMount = status.TransitMount
+		approleMount = status.ApproleMount
+		credSecret = status.CredentialsSecretName
+	}
 	return map[string]any{
-		"enabled":           true,
-		"provider":          string(enc.Provider.Type),
-		"keyRotationPeriod": period,
+		"enabled":               true,
+		"provider":              string(enc.Provider.Type),
+		"keyRotationPeriod":     period,
+		"namespace":             ns,
+		"transitMount":          transitMount,
+		"approleMount":          approleMount,
+		"credentialsSecretName": credSecret,
 	}
 }
 
