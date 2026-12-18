@@ -332,13 +332,13 @@ func openBaoNamespaceObj(name, parent, sub, resolvedPath, secretName string, app
 	}
 }
 
-func operatorSecretObj(ns, name, obnsName string) map[string]any {
+func operatorSecretObj(name, obnsName string) map[string]any {
 	return map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Secret",
 		"metadata": map[string]any{
 			"name":      name,
-			"namespace": ns,
+			"namespace": "default",
 			"labels": map[string]any{
 				openBaoOperatorManagedByLabel: openBaoOperatorName,
 				openBaoOperatorInstanceLabel:  obnsName,
@@ -347,6 +347,16 @@ func operatorSecretObj(ns, name, obnsName string) map[string]any {
 		"data": map[string]any{
 			"role-id":   base64.StdEncoding.EncodeToString([]byte("role-123")),
 			"secret-id": base64.StdEncoding.EncodeToString([]byte("secret-456")),
+		},
+	}
+}
+
+func testAccountModeSCPC() *showroomv1alpha1.SimpleClusterProviderConfig {
+	return &showroomv1alpha1.SimpleClusterProviderConfig{
+		ObjectMeta: metav1.ObjectMeta{Name: "cloudferro", Namespace: "default"},
+		Spec: showroomv1alpha1.SimpleClusterProviderConfigSpec{
+			EncryptionProviders:  []showroomv1alpha1.EncryptionProviderType{showroomv1alpha1.EncryptionProviderOpenBao},
+			OpenBaoNamespaceMode: showroomv1alpha1.OpenBaoNamespaceModeAccount,
 		},
 	}
 }
@@ -364,15 +374,9 @@ func newTestDiscoveryReconciler(t *testing.T, sc *showroomv1alpha1.SimpleCluster
 	}, cl
 }
 
-func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
+func TestResolveOpenBaoEncryption_Selection(t *testing.T) {
 	ctx := context.Background()
-	scpc := &showroomv1alpha1.SimpleClusterProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "cloudferro", Namespace: "default"},
-		Spec: showroomv1alpha1.SimpleClusterProviderConfigSpec{
-			EncryptionProviders:  []showroomv1alpha1.EncryptionProviderType{showroomv1alpha1.EncryptionProviderOpenBao},
-			OpenBaoNamespaceMode: showroomv1alpha1.OpenBaoNamespaceModeAccount,
-		},
-	}
+	scpc := testAccountModeSCPC()
 
 	t.Run("discovers child AppRole OpenBaoNamespace alongside OIDC root", func(t *testing.T) {
 		sc := &showroomv1alpha1.SimpleCluster{
@@ -391,7 +395,7 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 				openBaoNamespaceObj("team-a-kms", "team-a", "kms", "kcp_orgs_showroom_team-a/sub_kms", "kms-approle", true, true, true, nil),
 			},
 			secrets: map[string]map[string]any{
-				"default/kms-approle": operatorSecretObj("default", "kms-approle", "team-a-kms"),
+				"default/kms-approle": operatorSecretObj("kms-approle", "team-a-kms"),
 			},
 		}
 		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
@@ -434,8 +438,8 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 				openBaoNamespaceObj("kms-custom", "team-a", "custom", "kcp_orgs_showroom_team-a/sub_custom", "cust-sec", true, true, true, nil),
 			},
 			secrets: map[string]map[string]any{
-				"default/def-sec":  operatorSecretObj("default", "def-sec", "kms-default"),
-				"default/cust-sec": operatorSecretObj("default", "cust-sec", "kms-custom"),
+				"default/def-sec":  operatorSecretObj("def-sec", "kms-default"),
+				"default/cust-sec": operatorSecretObj("cust-sec", "kms-custom"),
 			},
 		}
 		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
@@ -468,7 +472,7 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 				openBaoNamespaceObj("team-a-kms", "", "", "kcp_orgs_showroom_team-a", "kms-approle", true, true, true, nil),
 			},
 			secrets: map[string]map[string]any{
-				"default/kms-approle": operatorSecretObj("default", "kms-approle", "team-a-kms"),
+				"default/kms-approle": operatorSecretObj("kms-approle", "team-a-kms"),
 			},
 		}
 		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
@@ -483,6 +487,11 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 			t.Fatalf("expected OpenBaoAccessDenied condition, got %+v", cond)
 		}
 	})
+}
+
+func TestResolveOpenBaoEncryption_Prerequisites(t *testing.T) {
+	ctx := context.Background()
+	scpc := testAccountModeSCPC()
 
 	t.Run("unaccepted OpenBao permission claim fails closed", func(t *testing.T) {
 		sc := &showroomv1alpha1.SimpleCluster{
@@ -568,7 +577,7 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 			},
 		}
 		r, _ := newTestDiscoveryReconciler(t, sc)
-		wrongSecret := operatorSecretObj("default", "kms-approle", "some-other-obns")
+		wrongSecret := operatorSecretObj("kms-approle", "some-other-obns")
 		kcp := &fakeAccountKCP{
 			bindings: standardAccountBindings(true),
 			openBaoNamespaces: []map[string]any{
@@ -612,6 +621,11 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 			t.Fatalf("expected OpenBaoNamespaceUnavailable, got %+v", cond)
 		}
 	})
+}
+
+func TestResolveOpenBaoEncryption_ModeFlips(t *testing.T) {
+	ctx := context.Background()
+	scpc := testAccountModeSCPC()
 
 	t.Run("Account to Platform SCPC flip preserves locked account namespace", func(t *testing.T) {
 		locked := &showroomv1alpha1.SimpleClusterEncryptionStatus{
@@ -673,7 +687,7 @@ func TestResolveOpenBaoEncryption_DefaultAndOverrideAndIsolation(t *testing.T) {
 			openBaoNamespaces: []map[string]any{
 				openBaoNamespaceObj("team-a-kms", "", "", "kcp_orgs_showroom_team-a", "kms-approle", true, true, true, nil),
 			},
-			secrets: map[string]map[string]any{"default/kms-approle": operatorSecretObj("default", "kms-approle", "team-a-kms")},
+			secrets: map[string]map[string]any{"default/kms-approle": operatorSecretObj("kms-approle", "team-a-kms")},
 		}
 		res, err := r.resolveOpenBaoEncryption(ctx, sc, scpc, kcp.newTargetClient(t))
 		if res != nil || err != nil {

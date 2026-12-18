@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -40,6 +41,7 @@ const (
 	openBaoNamespacePrefixKCP     = "kcp_"
 	openBaoNamespacePrefixSub     = "sub_"
 	defaultOpenBaoApproleMount    = "approle"
+	openBaoTransitEngineType      = "transit"
 )
 
 var (
@@ -108,22 +110,7 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 	// cluster when the SCPC later switches to Account mode): record/preserve
 	// platform placement without claiming an account namespace for existing keys.
 	if !r.usesAccountOpenBaoDiscovery(scpc) || len(sc.Status.AccountResources) > 0 || len(sc.Status.Resources) > 0 {
-		desired := &showroomv1alpha1.SimpleClusterEncryptionStatus{
-			Provider:        showroomv1alpha1.EncryptionProviderOpenBao,
-			Namespace:       sc.Spec.Encryption.Provider.Namespace,
-			NamespaceSource: showroomv1alpha1.EncryptionNamespacePlatformDefault,
-		}
-		if desired.Namespace != "" {
-			desired.NamespaceSource = showroomv1alpha1.EncryptionNamespaceOverride
-		}
-		if sc.Status.Encryption == nil || *sc.Status.Encryption != *desired {
-			patch := client.MergeFrom(sc.DeepCopy())
-			sc.Status.Encryption = desired
-			if err := r.Status().Patch(ctx, sc, patch); err != nil {
-				return &ctrl.Result{}, err
-			}
-		}
-		return nil, nil
+		return r.recordPlatformOpenBaoEncryption(ctx, sc)
 	}
 
 	auth, err := target.ResolveAccountResource(ctx, tc.Dynamic, tc.Mapper, tc.ProviderIdentity, openBaoNamespaceGVK, "get", "list")
@@ -133,138 +120,22 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 		return &res, ferr
 	}
 
-	list, err := tc.Dynamic.Resource(auth.Mapping.Resource).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		reason := "OpenBaoNamespaceUnavailable"
-		if apierrors.IsForbidden(err) {
-			reason = "OpenBaoAccessDenied"
-		}
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, reason,
-			fmt.Sprintf("list account OpenBaoNamespace resources: %v", err), false)
+	parsed, byName, reason, msg := listAccountOpenBaoNamespaces(ctx, tc, auth)
+	if reason != "" {
+		res, ferr := r.failOpenBaoEncryption(ctx, sc, reason, msg, false)
 		return &res, ferr
 	}
-
-	parsed := make([]discoveredOpenBaoNamespace, 0, len(list.Items))
-	byName := make(map[string]discoveredOpenBaoNamespace, len(list.Items))
-	for i := range list.Items {
-		item := &list.Items[i]
-		if err := auth.CheckObject(item); err != nil {
-			continue
-		}
-		p := parseOpenBaoNamespace(item)
-		parsed = append(parsed, p)
-		byName[p.Name] = p
-	}
-	sort.Slice(parsed, func(i, j int) bool { return parsed[i].Name < parsed[j].Name })
 
 	override := strings.TrimSpace(sc.Spec.Encryption.Provider.Namespace)
-	var selected *discoveredOpenBaoNamespace
-	var source showroomv1alpha1.EncryptionNamespaceSource
-
-	if override != "" {
-		source = showroomv1alpha1.EncryptionNamespaceOverride
-		for i := range parsed {
-			if parsed[i].Name == override || (parsed[i].ResolvedPath != "" && parsed[i].ResolvedPath == override) {
-				selected = &parsed[i]
-				break
-			}
-		}
-		if selected == nil {
-			res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoAccessDenied",
-				fmt.Sprintf("requested OpenBao namespace %q was not found in this account workspace; overrides cannot reference namespaces outside the account", override), false)
-			return &res, ferr
-		}
-	} else {
-		source = showroomv1alpha1.EncryptionNamespaceDiscovered
-		if len(parsed) == 0 {
-			res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceUnavailable",
-				"no OpenBaoNamespace resource was found in this account workspace; provision an AppRole-enabled OpenBaoNamespace or set spec.encryption.provider.namespace", false)
-			return &res, ferr
-		}
-		var candidates []discoveredOpenBaoNamespace
-		for _, p := range parsed {
-			if p.AppRoleEnabled {
-				candidates = append(candidates, p)
-			}
-		}
-		switch len(candidates) {
-		case 0:
-			names := make([]string, 0, len(parsed))
-			for _, p := range parsed {
-				names = append(names, p.Name)
-			}
-			res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceAuthUnsupported",
-				fmt.Sprintf("account OpenBaoNamespace(s) [%s] do not enable AppRole authentication required for SimpleCluster KMS", strings.Join(names, ", ")), false)
-			return &res, ferr
-		case 1:
-			c := candidates[0]
-			selected = &c
-		default:
-			var defaults []discoveredOpenBaoNamespace
-			for _, c := range candidates {
-				if c.Labels[LabelOpenBaoKMSDefault] == "true" {
-					defaults = append(defaults, c)
-				}
-			}
-			if len(defaults) == 1 {
-				c := defaults[0]
-				selected = &c
-			} else {
-				names := make([]string, 0, len(candidates))
-				for _, c := range candidates {
-					names = append(names, c.Name)
-				}
-				res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceAmbiguous",
-					fmt.Sprintf("multiple AppRole-enabled OpenBaoNamespaces found in this account [%s]; set spec.encryption.provider.namespace or label one with %s=true",
-						strings.Join(names, ", "), LabelOpenBaoKMSDefault), false)
-				return &res, ferr
-			}
-		}
-	}
-
-	if !selected.AppRoleEnabled {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceAuthUnsupported",
-			fmt.Sprintf("OpenBaoNamespace %q does not enable AppRole authentication required for SimpleCluster KMS", selected.Name), false)
+	selected, source, reason, msg := selectOpenBaoNamespace(override, parsed)
+	if reason != "" {
+		res, ferr := r.failOpenBaoEncryption(ctx, sc, reason, msg, false)
 		return &res, ferr
 	}
 
-	if !selected.Ready || selected.Phase != "Ready" {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceNotReady",
-			fmt.Sprintf("waiting for OpenBaoNamespace %q to become Ready (phase=%q, ready=%t)", selected.Name, selected.Phase, selected.Ready), true)
-		return &res, ferr
-	}
-
-	if err := validateOpenBaoNamespacePath(*selected, byName); err != nil {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoAccessDenied",
-			fmt.Sprintf("OpenBaoNamespace %q failed account path validation: %v", selected.Name, err), false)
-		return &res, ferr
-	}
-
-	transitMount, err := resolveOpenBaoTransitMount(*selected)
-	if err != nil {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoTransitUnavailable", err.Error(), false)
-		return &res, ferr
-	}
-
-	if selected.AppRoleSecretName == "" {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoCredentialsUnavailable",
-			fmt.Sprintf("OpenBaoNamespace %q has no spec.auth.appRole.secretRef.name", selected.Name), false)
-		return &res, ferr
-	}
-	if selected.AppRoleSecretNS != tc.AccountParent.Namespace {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoCredentialsUnavailable",
-			fmt.Sprintf("OpenBaoNamespace %q stores its AppRole Secret in namespace %q, which differs from SimpleCluster namespace %q",
-				selected.Name, selected.AppRoleSecretNS, tc.AccountParent.Namespace), false)
-		return &res, ferr
-	}
-
-	if err := verifyAccountOpenBaoSecret(ctx, tc, selected.Name, tc.AccountParent.Namespace, selected.AppRoleSecretName); err != nil {
-		requeue := apierrors.IsNotFound(err)
-		reason := "OpenBaoCredentialsUnavailable"
-		if apierrors.IsForbidden(err) {
-			reason = "OpenBaoAccessDenied"
-		}
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, reason, err.Error(), requeue)
+	transitMount, reason, msg, requeue := validateSelectedOpenBaoNamespace(ctx, tc, *selected, byName)
+	if reason != "" {
+		res, ferr := r.failOpenBaoEncryption(ctx, sc, reason, msg, requeue)
 		return &res, ferr
 	}
 
@@ -289,6 +160,152 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 		return &ctrl.Result{}, err
 	}
 	return nil, nil
+}
+
+func (r *SimpleClusterReconciler) recordPlatformOpenBaoEncryption(
+	ctx context.Context,
+	sc *showroomv1alpha1.SimpleCluster,
+) (*ctrl.Result, error) {
+	desired := &showroomv1alpha1.SimpleClusterEncryptionStatus{
+		Provider:        showroomv1alpha1.EncryptionProviderOpenBao,
+		Namespace:       sc.Spec.Encryption.Provider.Namespace,
+		NamespaceSource: showroomv1alpha1.EncryptionNamespacePlatformDefault,
+	}
+	if desired.Namespace != "" {
+		desired.NamespaceSource = showroomv1alpha1.EncryptionNamespaceOverride
+	}
+	if sc.Status.Encryption == nil || *sc.Status.Encryption != *desired {
+		patch := client.MergeFrom(sc.DeepCopy())
+		sc.Status.Encryption = desired
+		if err := r.Status().Patch(ctx, sc, patch); err != nil {
+			return &ctrl.Result{}, err
+		}
+	}
+	return nil, nil
+}
+
+func listAccountOpenBaoNamespaces(
+	ctx context.Context,
+	tc *target.Client,
+	auth *target.AccountAuthorization,
+) ([]discoveredOpenBaoNamespace, map[string]discoveredOpenBaoNamespace, string, string) {
+	list, err := tc.Dynamic.Resource(auth.Mapping.Resource).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		reason := "OpenBaoNamespaceUnavailable"
+		if apierrors.IsForbidden(err) {
+			reason = "OpenBaoAccessDenied"
+		}
+		return nil, nil, reason, fmt.Sprintf("list account OpenBaoNamespace resources: %v", err)
+	}
+	parsed := make([]discoveredOpenBaoNamespace, 0, len(list.Items))
+	byName := make(map[string]discoveredOpenBaoNamespace, len(list.Items))
+	for i := range list.Items {
+		item := &list.Items[i]
+		if err := auth.CheckObject(item); err != nil {
+			continue
+		}
+		p := parseOpenBaoNamespace(item)
+		parsed = append(parsed, p)
+		byName[p.Name] = p
+	}
+	sort.Slice(parsed, func(i, j int) bool { return parsed[i].Name < parsed[j].Name })
+	return parsed, byName, "", ""
+}
+
+func selectOpenBaoNamespace(
+	override string,
+	parsed []discoveredOpenBaoNamespace,
+) (*discoveredOpenBaoNamespace, showroomv1alpha1.EncryptionNamespaceSource, string, string) {
+	if override != "" {
+		for i := range parsed {
+			if parsed[i].Name == override || (parsed[i].ResolvedPath != "" && parsed[i].ResolvedPath == override) {
+				return &parsed[i], showroomv1alpha1.EncryptionNamespaceOverride, "", ""
+			}
+		}
+		return nil, "", "OpenBaoAccessDenied",
+			fmt.Sprintf("requested OpenBao namespace %q was not found in this account workspace; overrides cannot reference namespaces outside the account", override)
+	}
+	if len(parsed) == 0 {
+		return nil, "", "OpenBaoNamespaceUnavailable",
+			"no OpenBaoNamespace resource was found in this account workspace; provision an AppRole-enabled OpenBaoNamespace or set spec.encryption.provider.namespace"
+	}
+	var candidates []discoveredOpenBaoNamespace
+	for _, p := range parsed {
+		if p.AppRoleEnabled {
+			candidates = append(candidates, p)
+		}
+	}
+	switch len(candidates) {
+	case 0:
+		names := make([]string, 0, len(parsed))
+		for _, p := range parsed {
+			names = append(names, p.Name)
+		}
+		return nil, "", "OpenBaoNamespaceAuthUnsupported",
+			fmt.Sprintf("account OpenBaoNamespace(s) [%s] do not enable AppRole authentication required for SimpleCluster KMS", strings.Join(names, ", "))
+	case 1:
+		c := candidates[0]
+		return &c, showroomv1alpha1.EncryptionNamespaceDiscovered, "", ""
+	default:
+		var defaults []discoveredOpenBaoNamespace
+		for _, c := range candidates {
+			if c.Labels[LabelOpenBaoKMSDefault] == strconv.FormatBool(true) {
+				defaults = append(defaults, c)
+			}
+		}
+		if len(defaults) == 1 {
+			c := defaults[0]
+			return &c, showroomv1alpha1.EncryptionNamespaceDiscovered, "", ""
+		}
+		names := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			names = append(names, c.Name)
+		}
+		return nil, "", "OpenBaoNamespaceAmbiguous",
+			fmt.Sprintf("multiple AppRole-enabled OpenBaoNamespaces found in this account [%s]; set spec.encryption.provider.namespace or label one with %s=true",
+				strings.Join(names, ", "), LabelOpenBaoKMSDefault)
+	}
+}
+
+func validateSelectedOpenBaoNamespace(
+	ctx context.Context,
+	tc *target.Client,
+	selected discoveredOpenBaoNamespace,
+	byName map[string]discoveredOpenBaoNamespace,
+) (string, string, string, bool) {
+	if !selected.AppRoleEnabled {
+		return "", "OpenBaoNamespaceAuthUnsupported",
+			fmt.Sprintf("OpenBaoNamespace %q does not enable AppRole authentication required for SimpleCluster KMS", selected.Name), false
+	}
+	if !selected.Ready || selected.Phase != "Ready" {
+		return "", "OpenBaoNamespaceNotReady",
+			fmt.Sprintf("waiting for OpenBaoNamespace %q to become Ready (phase=%q, ready=%t)", selected.Name, selected.Phase, selected.Ready), true
+	}
+	if err := validateOpenBaoNamespacePath(selected, byName); err != nil {
+		return "", "OpenBaoAccessDenied",
+			fmt.Sprintf("OpenBaoNamespace %q failed account path validation: %v", selected.Name, err), false
+	}
+	transitMount, err := resolveOpenBaoTransitMount(selected)
+	if err != nil {
+		return "", "OpenBaoTransitUnavailable", err.Error(), false
+	}
+	if selected.AppRoleSecretName == "" {
+		return "", "OpenBaoCredentialsUnavailable",
+			fmt.Sprintf("OpenBaoNamespace %q has no spec.auth.appRole.secretRef.name", selected.Name), false
+	}
+	if selected.AppRoleSecretNS != tc.AccountParent.Namespace {
+		return "", "OpenBaoCredentialsUnavailable",
+			fmt.Sprintf("OpenBaoNamespace %q stores its AppRole Secret in namespace %q, which differs from SimpleCluster namespace %q",
+				selected.Name, selected.AppRoleSecretNS, tc.AccountParent.Namespace), false
+	}
+	if err := verifyAccountOpenBaoSecret(ctx, tc, selected.Name, tc.AccountParent.Namespace, selected.AppRoleSecretName); err != nil {
+		reason := "OpenBaoCredentialsUnavailable"
+		if apierrors.IsForbidden(err) {
+			reason = "OpenBaoAccessDenied"
+		}
+		return "", reason, err.Error(), apierrors.IsNotFound(err)
+	}
+	return transitMount, "", "", false
 }
 
 func parseOpenBaoNamespace(obj *unstructured.Unstructured) discoveredOpenBaoNamespace {
@@ -326,7 +343,7 @@ func parseOpenBaoNamespace(obj *unstructured.Unstructured) discoveredOpenBaoName
 			}
 			typ, _ := m["type"].(string)
 			p, _ := m["path"].(string)
-			if typ == "transit" && p != "" {
+			if typ == openBaoTransitEngineType && p != "" {
 				out.SpecTransitMounts = append(out.SpecTransitMounts, normalizeMountPath(p))
 			}
 		}
@@ -340,7 +357,7 @@ func parseOpenBaoNamespace(obj *unstructured.Unstructured) discoveredOpenBaoName
 			typ, _ := m["type"].(string)
 			p, _ := m["path"].(string)
 			ready, _ := m["ready"].(bool)
-			if typ == "transit" && p != "" && ready {
+			if typ == openBaoTransitEngineType && p != "" && ready {
 				out.ReadyTransitMounts = append(out.ReadyTransitMounts, normalizeMountPath(p))
 			}
 		}
@@ -393,7 +410,7 @@ func resolveOpenBaoTransitMount(ns discoveredOpenBaoNamespace) (string, error) {
 		if len(candidates) == 0 {
 			return ""
 		}
-		for _, preferred := range []string{"simplecluster-kms", "transit"} {
+		for _, preferred := range []string{"simplecluster-kms", openBaoTransitEngineType} {
 			for _, c := range candidates {
 				if c == preferred {
 					return c
@@ -446,7 +463,7 @@ func verifyAccountOpenBaoSecret(ctx context.Context, tc *target.Client, obnsName
 	}
 	labels := obj.GetLabels()
 	if labels[openBaoOperatorManagedByLabel] != openBaoOperatorName || labels[openBaoOperatorInstanceLabel] != obnsName {
-		return fmt.Errorf("Secret %s/%s is not owned by OpenBaoNamespace %q (expected labels %s=%s, %s=%s)",
+		return fmt.Errorf("secret %s/%s is not owned by OpenBaoNamespace %q (expected labels %s=%s, %s=%s)",
 			namespace, secretName, obnsName,
 			openBaoOperatorManagedByLabel, openBaoOperatorName,
 			openBaoOperatorInstanceLabel, obnsName)
@@ -457,7 +474,7 @@ func verifyAccountOpenBaoSecret(ctx context.Context, tc *target.Client, obnsName
 	roleBytes, rerr := base64.StdEncoding.DecodeString(roleB64)
 	secretBytes, serr := base64.StdEncoding.DecodeString(secretB64)
 	if rerr != nil || serr != nil || len(strings.TrimSpace(string(roleBytes))) == 0 || len(strings.TrimSpace(string(secretBytes))) == 0 {
-		return fmt.Errorf("Secret %s/%s does not contain non-empty role-id and secret-id keys", namespace, secretName)
+		return fmt.Errorf("secret %s/%s does not contain non-empty role-id and secret-id keys", namespace, secretName)
 	}
 	return nil
 }
