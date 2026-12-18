@@ -38,10 +38,13 @@ const (
 	openBaoOperatorManagedByLabel = "app.kubernetes.io/managed-by"
 	openBaoOperatorInstanceLabel  = "app.kubernetes.io/instance"
 	openBaoOperatorName           = "openbao-operator"
-	openBaoNamespacePrefixKCP     = "kcp_"
-	openBaoNamespacePrefixSub     = "sub_"
-	defaultOpenBaoApproleMount    = "approle"
-	openBaoTransitEngineType      = "transit"
+	openBaoNamespacePrefixKCP           = "kcp_"
+	openBaoNamespacePrefixSub           = "sub_"
+	defaultOpenBaoApproleMount          = "approle"
+	openBaoTransitEngineType            = "transit"
+	reasonOpenBaoAccessDenied           = "OpenBaoAccessDenied"
+	reasonOpenBaoNamespaceUnavailable   = "OpenBaoNamespaceUnavailable"
+	reasonOpenBaoCredentialsUnavailable = "OpenBaoCredentialsUnavailable"
 )
 
 var (
@@ -115,7 +118,7 @@ func (r *SimpleClusterReconciler) resolveOpenBaoEncryption(
 
 	auth, err := target.ResolveAccountResource(ctx, tc.Dynamic, tc.Mapper, tc.ProviderIdentity, openBaoNamespaceGVK, "get", "list")
 	if err != nil {
-		res, ferr := r.failOpenBaoEncryption(ctx, sc, "OpenBaoNamespaceUnavailable",
+		res, ferr := r.failOpenBaoEncryption(ctx, sc, reasonOpenBaoNamespaceUnavailable,
 			fmt.Sprintf("cannot access account OpenBaoNamespace resources (ensure openbao.apeiro.dev is bound and its permission claim is accepted): %v", err), false)
 		return &res, ferr
 	}
@@ -191,9 +194,9 @@ func listAccountOpenBaoNamespaces(
 ) ([]discoveredOpenBaoNamespace, map[string]discoveredOpenBaoNamespace, string, string) {
 	list, err := tc.Dynamic.Resource(auth.Mapping.Resource).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		reason := "OpenBaoNamespaceUnavailable"
+		reason := reasonOpenBaoNamespaceUnavailable
 		if apierrors.IsForbidden(err) {
-			reason = "OpenBaoAccessDenied"
+			reason = reasonOpenBaoAccessDenied
 		}
 		return nil, nil, reason, fmt.Sprintf("list account OpenBaoNamespace resources: %v", err)
 	}
@@ -222,11 +225,11 @@ func selectOpenBaoNamespace(
 				return &parsed[i], showroomv1alpha1.EncryptionNamespaceOverride, "", ""
 			}
 		}
-		return nil, "", "OpenBaoAccessDenied",
+		return nil, "", reasonOpenBaoAccessDenied,
 			fmt.Sprintf("requested OpenBao namespace %q was not found in this account workspace; overrides cannot reference namespaces outside the account", override)
 	}
 	if len(parsed) == 0 {
-		return nil, "", "OpenBaoNamespaceUnavailable",
+		return nil, "", reasonOpenBaoNamespaceUnavailable,
 			"no OpenBaoNamespace resource was found in this account workspace; provision an AppRole-enabled OpenBaoNamespace or set spec.encryption.provider.namespace"
 	}
 	var candidates []discoveredOpenBaoNamespace
@@ -282,7 +285,7 @@ func validateSelectedOpenBaoNamespace(
 			fmt.Sprintf("waiting for OpenBaoNamespace %q to become Ready (phase=%q, ready=%t)", selected.Name, selected.Phase, selected.Ready), true
 	}
 	if err := validateOpenBaoNamespacePath(selected, byName); err != nil {
-		return "", "OpenBaoAccessDenied",
+		return "", reasonOpenBaoAccessDenied,
 			fmt.Sprintf("OpenBaoNamespace %q failed account path validation: %v", selected.Name, err), false
 	}
 	transitMount, err := resolveOpenBaoTransitMount(selected)
@@ -290,18 +293,18 @@ func validateSelectedOpenBaoNamespace(
 		return "", "OpenBaoTransitUnavailable", err.Error(), false
 	}
 	if selected.AppRoleSecretName == "" {
-		return "", "OpenBaoCredentialsUnavailable",
+		return "", reasonOpenBaoCredentialsUnavailable,
 			fmt.Sprintf("OpenBaoNamespace %q has no spec.auth.appRole.secretRef.name", selected.Name), false
 	}
 	if selected.AppRoleSecretNS != tc.AccountParent.Namespace {
-		return "", "OpenBaoCredentialsUnavailable",
+		return "", reasonOpenBaoCredentialsUnavailable,
 			fmt.Sprintf("OpenBaoNamespace %q stores its AppRole Secret in namespace %q, which differs from SimpleCluster namespace %q",
 				selected.Name, selected.AppRoleSecretNS, tc.AccountParent.Namespace), false
 	}
 	if err := verifyAccountOpenBaoSecret(ctx, tc, selected.Name, tc.AccountParent.Namespace, selected.AppRoleSecretName); err != nil {
-		reason := "OpenBaoCredentialsUnavailable"
+		reason := reasonOpenBaoCredentialsUnavailable
 		if apierrors.IsForbidden(err) {
-			reason = "OpenBaoAccessDenied"
+			reason = reasonOpenBaoAccessDenied
 		}
 		return "", reason, err.Error(), apierrors.IsNotFound(err)
 	}
