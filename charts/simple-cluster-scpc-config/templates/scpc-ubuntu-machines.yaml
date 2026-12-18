@@ -88,17 +88,17 @@ spec:
               keyRotationPeriod: {{ .SC.encryption.keyRotationPeriod }}
               {{- end }}
               {{- if .SC.encryption.namespace }}
-              namespace: {{ .SC.encryption.namespace }}
+              namespace: "{{ .SC.encryption.namespace }}"
               {{- end }}
               {{- if .SC.encryption.transitMount }}
-              transitMount: {{ .SC.encryption.transitMount }}
+              transitMount: "{{ .SC.encryption.transitMount }}"
               {{- end }}
               {{- if .SC.encryption.approleMount }}
-              approleMount: {{ .SC.encryption.approleMount }}
+              approleMount: "{{ .SC.encryption.approleMount }}"
               {{- end }}
               {{- if .SC.encryption.credentialsSecretName }}
               credentialsSecretRef:
-                name: {{ .SC.encryption.credentialsSecretName }}
+                name: "{{ .SC.encryption.credentialsSecretName }}"
               {{- end }}
           {{- end }}
 ` }}
