@@ -130,6 +130,21 @@ spec:
                         x-kubernetes-validations:
                         - message: keyRotationPeriod must be at least 1h
                           rule: duration(self) >= duration('1h')
+                      namespace:
+                        description: |-
+                          Namespace explicitly selects the OpenBao namespace to use for this
+                          cluster, overriding automatic discovery of the account's OpenBaoNamespace.
+                          In Account mode this must match an OpenBaoNamespace resource (by metadata.name
+                          or resolved OpenBao path) in the same KCP account workspace; an override
+                          cannot select another account's namespace or bypass OpenBao permissions.
+                        maxLength: 253
+                        pattern: ^[A-Za-z0-9][A-Za-z0-9_./-]*$
+                        type: string
+                        x-kubernetes-validations:
+                        - message: namespace must not contain '..' or leading/trailing
+                            '/'
+                          rule: '!self.contains(''..'') && !self.startsWith(''/'')
+                            && !self.endsWith(''/'')'
                       type:
                         description: Type of the provider.
                         enum:
@@ -384,6 +399,7 @@ spec:
                       format: date-time
                       type: string
                     message:
+                      default: ""
                       description: |-
                         message is a human readable message indicating details about the transition.
                         This may be an empty string.
@@ -422,7 +438,6 @@ spec:
                       type: string
                   required:
                   - lastTransitionTime
-                  - message
                   - reason
                   - status
                   - type
@@ -437,6 +452,49 @@ spec:
                   as the CP printer column (e.g. "1/3"). "-/-" when the SCPC owns
                   the control plane (spec.controlPlane is omitted).
                 type: string
+              encryption:
+                description: |-
+                  Encryption records the resolved OpenBao namespace and mount details locked
+                  before child resources are created. Present only when spec.encryption is set.
+                properties:
+                  approleMount:
+                    description: ApproleMount is the OpenBao AppRole mount path selected
+                      for this cluster.
+                    type: string
+                  credentialsSecretName:
+                    description: |-
+                      CredentialsSecretName is the name of the account-workspace Secret holding
+                      the namespace's AppRole credentials (in the SimpleCluster's namespace).
+                    type: string
+                  namespace:
+                    description: Namespace is the resolved OpenBao namespace path
+                      (X-Vault-Namespace).
+                    type: string
+                  namespaceSource:
+                    description: NamespaceSource records whether Namespace was Discovered,
+                      Override, or PlatformDefault.
+                    enum:
+                    - Discovered
+                    - Override
+                    - PlatformDefault
+                    type: string
+                  openBaoNamespaceRef:
+                    description: |-
+                      OpenBaoNamespaceRef is the metadata.name of the account's OpenBaoNamespace
+                      CR when resolved from the KCP account workspace.
+                    type: string
+                  provider:
+                    description: Provider echoes spec.encryption.provider.type.
+                    enum:
+                    - OpenBao
+                    type: string
+                  transitMount:
+                    description: TransitMount is the OpenBao Transit mount path selected
+                      for this cluster.
+                    type: string
+                required:
+                - provider
+                type: object
               kubeconfigExpiresAt:
                 description: KubeconfigExpiresAt is the expiry time of the embedded
                   credential.
@@ -454,7 +512,7 @@ spec:
                   name:
                     default: ""
                     description: |-
-                      Name of the referent.
+                      name of the referent.
                       This field is effectively required, but due to backwards compatibility is
                       allowed to be empty. Instances of this type with an empty value here are
                       almost certainly wrong.
@@ -526,7 +584,7 @@ spec:
                   name:
                     default: ""
                     description: |-
-                      Name of the referent.
+                      name of the referent.
                       This field is effectively required, but due to backwards compatibility is
                       allowed to be empty. Instances of this type with an empty value here are
                       almost certainly wrong.

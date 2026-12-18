@@ -70,6 +70,9 @@ type SimpleClusterReconciler struct {
 	// shared SCPCs keep working while providers migrate to creating
 	// per-workspace SCPCs. Empty disables the fallback.
 	FallbackSCPCNamespace string
+	// OpenBaoNamespaceDiscovery enables default discovery of the account's
+	// OpenBaoNamespace CR in KCP when SCPC.spec.openBaoNamespaceMode is unset.
+	OpenBaoNamespaceDiscovery bool
 }
 
 // +kubebuilder:rbac:groups=showroom.apeirora.eu,resources=simpleclusters,verbs=get;list;watch;create;update;patch;delete
@@ -174,6 +177,16 @@ func (r *SimpleClusterReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			reason = reasonMigrationRequired
 		}
 		return r.failSC(ctx, &sc, reason, err.Error())
+	}
+
+	// Resolve and lock the OpenBao namespace before authorizing or creating any
+	// child infrastructure so key material is stored in the right namespace from
+	// the first write and unavailable/denied namespaces fail closed.
+	if res, err := r.resolveOpenBaoEncryption(ctx, &sc, &scpc, tc); res != nil || err != nil {
+		if res != nil {
+			return *res, err
+		}
+		return ctrl.Result{}, err
 	}
 
 	authorizations, err := authorizeAccountGraph(ctx, tc, &scpc)
@@ -398,6 +411,9 @@ func (r *SimpleClusterReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	apimeta.RemoveStatusCondition(&sc.Status.Conditions, showroomv1alpha1.ConditionError)
 	setAutoscalingCondition(&sc, &scpc)
 	setEncryptionCondition(&sc, &scpc, encTargetReady, encObserved)
+	if kcLive, ok := live[kcName]; ok && len(kcLive) > 0 && !encObserved {
+		propagateChildEncryptionFailure(&sc, kcLive[0])
+	}
 
 	// Kubeconfig propagation: once the named source resource is Ready,
 	// fetch its kubeconfig and mirror it into a Secret in SC.Namespace.
@@ -949,10 +965,48 @@ func setEncryptionCondition(
 	case sc.Status.Phase == showroomv1alpha1.PhaseReady && observed:
 		cond.Status = metav1.ConditionTrue
 		cond.Reason = "Encrypted"
-		cond.Message = fmt.Sprintf("Secrets are encrypted at rest with %s (verified on %s)", provider,
+		nsNote := ""
+		if sc.Status.Encryption != nil && sc.Status.Encryption.Namespace != "" {
+			nsNote = fmt.Sprintf(" in namespace %s", sc.Status.Encryption.Namespace)
+		}
+		cond.Message = fmt.Sprintf("Secrets are encrypted at rest with %s%s (verified on %s)", provider, nsNote,
 			scpc.Spec.KubeconfigSource.ResourceName)
 	}
 	apimeta.SetStatusCondition(&sc.Status.Conditions, cond)
+}
+
+// propagateChildEncryptionFailure copies a non-Provisioning EncryptionReady=False
+// condition (such as OpenBaoAccessDenied or OpenBaoNamespaceUnavailable) from the
+// kubeconfig resource onto SimpleCluster so operators see the exact cause.
+func propagateChildEncryptionFailure(sc *showroomv1alpha1.SimpleCluster, obj *unstructured.Unstructured) {
+	if !sc.Spec.EncryptionEnabled() || obj == nil {
+		return
+	}
+	conds, found, err := unstructured.NestedSlice(obj.Object, "status", "conditions")
+	if err != nil || !found {
+		return
+	}
+	for _, raw := range conds {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if m["type"] != showroomv1alpha1.ConditionEncryptionReady || m["status"] != string(metav1.ConditionFalse) {
+			continue
+		}
+		reason, _ := m["reason"].(string)
+		msg, _ := m["message"].(string)
+		if reason == "" || reason == "Provisioning" {
+			return
+		}
+		apimeta.SetStatusCondition(&sc.Status.Conditions, metav1.Condition{
+			Type:    showroomv1alpha1.ConditionEncryptionReady,
+			Status:  metav1.ConditionFalse,
+			Reason:  reason,
+			Message: msg,
+		})
+		return
+	}
 }
 
 // encryptionReadyObserved reports whether a live target object carries a

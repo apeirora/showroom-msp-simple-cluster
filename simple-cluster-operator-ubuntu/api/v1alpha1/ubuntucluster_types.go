@@ -283,6 +283,37 @@ type EncryptionProvider struct {
 	// +optional
 	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1h')",message="keyRotationPeriod must be at least 1h"
 	KeyRotationPeriod *metav1.Duration `json:"keyRotationPeriod,omitempty"`
+
+	// Namespace selects the OpenBao namespace (X-Vault-Namespace) used for this
+	// cluster's Transit key and AppRole role, overriding the operator's default
+	// --openbao-namespace. Must not contain path traversal or leading/trailing slashes.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9_./-]*$`
+	// +kubebuilder:validation:XValidation:rule="!self.contains('..') && !self.startsWith('/') && !self.endsWith('/')",message="namespace must not contain '..' or leading/trailing '/'"
+	Namespace string `json:"namespace,omitempty"`
+
+	// TransitMount overrides the operator's default OpenBao Transit mount path
+	// (e.g. "transit" or "simplecluster-kms").
+	// +optional
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9_.-]*$`
+	TransitMount string `json:"transitMount,omitempty"`
+
+	// ApproleMount overrides the operator's default OpenBao AppRole mount path
+	// (e.g. "approle" or "simplecluster-kms-approle").
+	// +optional
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9_.-]*$`
+	ApproleMount string `json:"approleMount,omitempty"`
+
+	// CredentialsSecretRef references a Secret in the UbuntuCluster's own
+	// namespace holding OpenBao AppRole credentials (keys "role-id" and
+	// "secret-id") scoped to Namespace. When set, the operator authenticates
+	// to Namespace with these credentials instead of its platform JWT role,
+	// enforcing namespace-scoped OpenBao access permissions.
+	// +optional
+	CredentialsSecretRef *corev1.LocalObjectReference `json:"credentialsSecretRef,omitempty"`
 }
 
 // EncryptionEnabled reports whether the cluster asked for encryption at rest.
@@ -296,6 +327,9 @@ func (s *UbuntuClusterSpec) EncryptionEnabled() bool {
 type EncryptionStatus struct {
 	// Provider echoes spec.encryption.provider.type.
 	Provider EncryptionProviderType `json:"provider"`
+	// Namespace records the OpenBao namespace used for this cluster's keys.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
 	// KeyName is the Transit key the cluster encrypts with (the cluster's
 	// own name). The key is kept when the cluster is deleted so that etcd
 	// snapshots stay restorable; removing it is an OpenBao admin action.
@@ -307,6 +341,11 @@ type EncryptionStatus struct {
 	// RoleName is the AppRole role the hosts' plugins log in with.
 	// +optional
 	RoleName string `json:"roleName,omitempty"`
+	// PolicyName is the per-cluster ACL policy created inside a tenant
+	// OpenBao namespace when authenticating with CredentialsSecretRef.
+	// Removed on cluster deletion.
+	// +optional
+	PolicyName string `json:"policyName,omitempty"`
 	// Hosts lists each control-plane host's plugin state.
 	// +optional
 	// +listType=map

@@ -86,7 +86,7 @@ spec:
         namespace:
           reference:
             path: metadata.namespace
-{{- range $ref := list "spec.ssh.privateKeySecretRef.name" "spec.ssh.passwordSecretRef.name" "spec.controlPlane.hosts.#.passwordSecretRef.name" "spec.workers.hosts.#.passwordSecretRef.name" }}
+{{- range $ref := list "spec.ssh.privateKeySecretRef.name" "spec.ssh.passwordSecretRef.name" "spec.controlPlane.hosts.#.passwordSecretRef.name" "spec.workers.hosts.#.passwordSecretRef.name" "spec.encryption.provider.credentialsSecretRef.name" }}
     - identifier: {{ $ref | replace "." "-" | replace "#" "all" }}
       origin: kcp
       kind: Secret

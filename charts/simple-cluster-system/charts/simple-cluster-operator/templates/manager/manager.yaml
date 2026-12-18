@@ -35,6 +35,9 @@ spec:
             - --kcp-kubeconfig=/etc/kcp/kubeconfig
             - --kcp-api-export={{ .Values.kcpAccount.apiExportName }}
             {{- end }}
+            {{- if and .Values.openbao .Values.openbao.namespaceDiscovery }}
+            - --openbao-namespace-discovery=true
+            {{- end }}
             - {{ printf "--secret-reference-allowlist=%s" (.Values.secretReferenceAllowlist | default list | toJson) | quote }}
             {{- range .Values.controllerManager.container.args }}
             - {{ . }}

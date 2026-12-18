@@ -27,6 +27,10 @@ export interface EncryptionView {
    */
   provider?: string;
   keyRotationPeriod?: string;
+  /** Resolved OpenBao namespace (from status.encryption.namespace or spec override). */
+  namespace?: string;
+  /** How the namespace was selected: Discovered, Override, or PlatformDefault. */
+  namespaceSource?: string;
   /** Positive: verified encrypted. Critical: requested, not verified yet. Negative: refused or failed. */
   state: EncryptionState;
   /** Short text for a table cell. */
@@ -58,6 +62,8 @@ export const encryptionView = (cluster: SimpleCluster): EncryptionView => {
     requested: true,
     provider: type,
     keyRotationPeriod: type ? provider?.keyRotationPeriod : undefined,
+    namespace: cluster.status?.encryption?.namespace?.trim() || provider?.namespace?.trim() || undefined,
+    namespaceSource: cluster.status?.encryption?.namespaceSource?.trim() || undefined,
     state,
     label: type ?? 'Requested',
     detail: refused?.message ?? ready?.message

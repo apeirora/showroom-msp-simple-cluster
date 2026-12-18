@@ -11,12 +11,15 @@ spec:
     namespace: "{{ .SC.namespace }}"
 ` }}
 {{- if .Values.encryption.openbao }}
-  # Fail-closed promise (apeirora/showroom#470): with OpenBao listed, the
+  # Fail-closed promise (apeirora/showroom#470, #943): with OpenBao listed, the
   # cluster resource below never reports Ready unless every control-plane
   # host runs the KMS plugin. Needs simple-cluster-operator-ubuntu deployed
   # with openbao.enabled and a core operator that renders .SC.encryption.
   encryptionProviders:
     - OpenBao
+  {{- if .Values.encryption.openbaoNamespaceMode }}
+  openBaoNamespaceMode: {{ .Values.encryption.openbaoNamespaceMode }}
+  {{- end }}
 {{- end }}
 {{ `
   resources:
@@ -83,6 +86,19 @@ spec:
               type: {{ .SC.encryption.provider }}
               {{- if .SC.encryption.keyRotationPeriod }}
               keyRotationPeriod: {{ .SC.encryption.keyRotationPeriod }}
+              {{- end }}
+              {{- if .SC.encryption.namespace }}
+              namespace: {{ .SC.encryption.namespace }}
+              {{- end }}
+              {{- if .SC.encryption.transitMount }}
+              transitMount: {{ .SC.encryption.transitMount }}
+              {{- end }}
+              {{- if .SC.encryption.approleMount }}
+              approleMount: {{ .SC.encryption.approleMount }}
+              {{- end }}
+              {{- if .SC.encryption.credentialsSecretName }}
+              credentialsSecretRef:
+                name: {{ .SC.encryption.credentialsSecretName }}
               {{- end }}
           {{- end }}
 ` }}

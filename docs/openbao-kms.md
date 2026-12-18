@@ -113,6 +113,98 @@ The operator is configured through the `openbao.*` values of its Helm chart
 `ubuntu-machines` provider config gains the passthrough with
 `encryption.openbao: true` in `charts/simple-cluster-scpc-config`.
 
+### Account OpenBao namespace discovery and override
+
+When an account provisions its own OpenBao namespace through
+`openbao-kcp-operator` (`openbao.apeiro.dev/v1`, `OpenBaoNamespace`),
+`SimpleCluster` can default etcd encryption to that account's namespace instead
+of the shared platform `simple-cluster` tenancy, while still allowing an
+explicit per-cluster override:
+
+```yaml
+apiVersion: showroom.apeirora.eu/v1alpha1
+kind: SimpleCluster
+metadata:
+  name: vault-backed
+  namespace: default
+spec:
+  providerConfigRefs: [cloudferro]
+  workers:
+    nodes: 1
+    requested: { cpu: "2", memory: "4Gi" }
+  encryption:
+    provider:
+      type: OpenBao
+      keyRotationPeriod: 720h
+      # Optional explicit override: OpenBaoNamespace CR name or resolved OpenBao
+      # namespace path within the SAME account workspace. Omit for automatic discovery.
+      namespace: kms-prod
+```
+
+**Precedence and discovery rules (Account mode).** Account mode is active when
+the selected `SimpleClusterProviderConfig` sets `spec.openBaoNamespaceMode: Account`
+(or leaves it unset while `simple-cluster-operator` runs with
+`--openbao-namespace-discovery=true`). Discovery runs **before** any child
+resource (`SSHKey`, VMs, `UbuntuCluster`) is created, and the resolved target is
+locked into `status.encryption` so keys are stored in the selected namespace from
+the first write:
+
+1. **Explicit override (`spec.encryption.provider.namespace` set)** takes
+   precedence over automatic discovery. The value must match an
+   `OpenBaoNamespace` resource in the **same KCP account workspace** (by
+   `metadata.name` or its verified resolved OpenBao path). Overrides referencing
+   a namespace outside the account are refused immediately (`OpenBaoAccessDenied`).
+2. **Automatic discovery (`spec.encryption.provider.namespace` omitted)** lists
+   `OpenBaoNamespace` resources in the same KCP account workspace and selects
+   the AppRole-enabled namespace (`spec.auth.appRole.enabled: true`).
+   - If the account keeps its root `OpenBaoNamespace` on OIDC for human logins
+     and provisions one child `OpenBaoNamespace` (`parentRef`) with AppRole auth
+     for KMS, automatic discovery picks that single AppRole namespace.
+   - If multiple AppRole-enabled `OpenBaoNamespace` resources exist, label the
+     default with `showroom.apeirora.eu/simplecluster-kms-default: "true"` or
+     specify `spec.encryption.provider.namespace` explicitly; otherwise the
+     request fails closed (`OpenBaoNamespaceAmbiguous`).
+
+**`OpenBaoNamespace` prerequisites.** An `OpenBaoNamespace` selected for
+SimpleCluster KMS must:
+
+- be `Ready` (`status.phase: Ready`, `status.ready: true`) with a verified
+  `kcp_`-prefixed namespace path matching its `spec.parentRef` chain;
+- enable `spec.auth.appRole` whose `secretRef.namespace` matches the
+  `SimpleCluster`'s namespace (the Secret must carry the OpenBao operator's
+  ownership labels `app.kubernetes.io/managed-by: openbao-operator` and
+  `app.kubernetes.io/instance: <OpenBaoNamespace name>`);
+- expose a ready `transit` secret engine (when `spec.secretEngineControl: true`,
+  a `type: transit` entry must be declared in `spec.secretEngines` and report
+  `ready: true` so `openbao-kcp-operator` never unmounts it).
+
+**Account isolation and fail-closed status.** `api-syncagent` mirrors the
+account's AppRole Secret (`spec.encryption.provider.credentialsSecretRef.name`)
+into the isolated per-account `UbuntuCluster` namespace. `simple-cluster-operator-ubuntu`
+authenticates to OpenBao at `X-Vault-Namespace: <resolved-namespace>` with those
+account-scoped credentials (never falling back to the platform JWT role), creates
+a per-cluster least-privilege ACL policy (`sc-kms-plugin-<role>`, requiring no
+`sudo`) and per-cluster AppRole role, and removes both on cluster deletion while
+keeping the Transit key for etcd snapshot restore. Any missing binding,
+unready/unavailable namespace, missing Transit mount, or OpenBao permission
+denial sets `EncryptionReady=False` (and `Error=True` / `Phase=Failed`) with a
+specific reason (`OpenBaoNamespaceUnavailable`, `OpenBaoNamespaceNotReady`,
+`OpenBaoNamespaceAuthUnsupported`, `OpenBaoNamespaceAmbiguous`,
+`OpenBaoTransitUnavailable`, `OpenBaoCredentialsUnavailable`,
+`OpenBaoAccessDenied`) without falling back to another namespace or unencrypted
+storage.
+
+**Platform wiring.** To enable Account mode in Platform Mesh:
+
+- Set `openbao.apiExportIdentityHash` on `charts/simple-cluster-pm-integration`
+  so `simpleclusters.showroom.apeirora.eu` claims read-only access (`get`,
+  `list`, `watch`) on `openbao.apeiro.dev/openbaonamespaces`.
+- Set `openbao.namespaceDiscovery: true` on `simple-cluster-operator` (or
+  `encryption.openbaoNamespaceMode: Account` per SCPC in
+  `charts/simple-cluster-scpc-config`).
+- Ensure the external OpenBao KMS gateway route permits the `kcp_` tenant
+  namespace header prefix on the verified KMS endpoints.
+
 **By hand (what follows).** The scripts in `hack/openbao-kms` do the same steps
 with your own `bao` login, for a standalone `UbuntuCluster`, a lab, or to understand
 what the operator does. Steps 1 to 3 below are the manual equivalents of the

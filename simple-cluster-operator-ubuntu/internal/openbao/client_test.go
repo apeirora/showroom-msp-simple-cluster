@@ -244,3 +244,118 @@ func TestLoginFailureIsReported(t *testing.T) {
 func asAPIError(err error, target **APIError) bool {
 	return errors.As(err, target)
 }
+
+func TestNewRejectsNamespaceTraversal(t *testing.T) {
+	for _, bad := range []string{"../other", "/leading", "trailing/", "a/../b"} {
+		if _, err := New(Config{Address: "https://bao", Namespace: bad}); err == nil {
+			t.Errorf("namespace %q must be refused", bad)
+		}
+	}
+}
+
+func TestAppRoleLoginPolicyAndErrorClassification(t *testing.T) {
+	var gotPolicy string
+	var deletedPolicy string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/v1/")
+		ns := r.Header.Get("X-Vault-Namespace")
+		write := func(code int, v any) {
+			w.WriteHeader(code)
+			if v != nil {
+				_ = json.NewEncoder(w).Encode(v)
+			}
+		}
+		if ns == "kcp_orgs_showroom_team-b" {
+			write(400, map[string]any{"errors": []string{"invalid role or secret ID"}})
+			return
+		}
+		if ns == "kcp_orgs_showroom_missing" {
+			write(404, map[string]any{"errors": []string{"namespace not found"}})
+			return
+		}
+		if ns != "kcp_orgs_showroom_team-a/sub_kms" {
+			write(403, map[string]any{"errors": []string{"permission denied"}})
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		switch {
+		case r.Method == http.MethodPost && path == "auth/approle/login":
+			if body["role_id"] == "rid-a" && body["secret_id"] == "sid-a" {
+				write(200, map[string]any{"auth": map[string]any{"client_token": "hvs.tenant-a"}})
+				return
+			}
+			write(400, map[string]any{"errors": []string{"invalid role or secret ID"}})
+		case r.Method == http.MethodPut && path == "sys/policies/acl/sc-kms-plugin-ns1_c1":
+			if r.Header.Get("X-Vault-Token") != "hvs.tenant-a" {
+				write(403, map[string]any{"errors": []string{"permission denied"}})
+				return
+			}
+			gotPolicy, _ = body["policy"].(string)
+			write(204, nil)
+		case r.Method == http.MethodDelete && path == "sys/policies/acl/sc-kms-plugin-ns1_c1":
+			deletedPolicy = path
+			write(204, nil)
+		default:
+			write(404, map[string]any{"errors": []string{"no handler for route"}})
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	cl, err := New(Config{
+		Address:      srv.URL,
+		Namespace:    "kcp_orgs_showroom_team-a/sub_kms",
+		TransitMount: "transit",
+		ApproleMount: "approle",
+		PluginPolicy: "sc-kms-plugin-ns1_c1",
+		CAFile:       ca,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.LoginAppRole(ctx, "rid-a", "sid-a"); err != nil {
+		t.Fatalf("LoginAppRole: %v", err)
+	}
+	if err := cl.EnsurePluginPolicy(ctx, "sc-kms-plugin-ns1_c1", "ns1_c1"); err != nil {
+		t.Fatalf("EnsurePluginPolicy: %v", err)
+	}
+	if !strings.Contains(gotPolicy, `path "transit/encrypt/ns1_c1"`) || !strings.Contains(gotPolicy, `path "transit/decrypt/ns1_c1"`) {
+		t.Fatalf("unexpected plugin policy HCL:\n%s", gotPolicy)
+	}
+	if err := cl.DeletePolicy(ctx, "sc-kms-plugin-ns1_c1"); err != nil {
+		t.Fatalf("DeletePolicy: %v", err)
+	}
+	if deletedPolicy != "sys/policies/acl/sc-kms-plugin-ns1_c1" {
+		t.Fatalf("policy not deleted: %q", deletedPolicy)
+	}
+
+	// Cross-account login attempt is classified as permission denied (never leaks secret-id).
+	clOther, err := New(Config{Address: srv.URL, Namespace: "kcp_orgs_showroom_team-b", ApproleMount: "approle", CAFile: ca})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = clOther.LoginAppRole(ctx, "rid-a", "super-secret-value")
+	if !IsPermissionDenied(err) {
+		t.Fatalf("expected IsPermissionDenied, got %v", err)
+	}
+	if strings.Contains(err.Error(), "super-secret-value") {
+		t.Fatalf("error leaked secret-id: %v", err)
+	}
+
+	// Missing namespace is classified as unavailable.
+	clMissing, err := New(Config{Address: srv.URL, Namespace: "kcp_orgs_showroom_missing", ApproleMount: "approle", CAFile: ca})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clMissing.LoginAppRole(ctx, "rid-a", "sid-a"); !IsNamespaceUnavailable(err) {
+		t.Fatalf("expected IsNamespaceUnavailable, got %v", err)
+	}
+}

@@ -17,8 +17,11 @@ import (
 	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -26,6 +29,7 @@ import (
 	ubuntuv1alpha1 "github.com/apeirora/showroom-msp-simple-cluster/simple-cluster-operator-ubuntu/api/v1alpha1"
 	"github.com/apeirora/showroom-msp-simple-cluster/simple-cluster-operator-ubuntu/internal/kms"
 	"github.com/apeirora/showroom-msp-simple-cluster/simple-cluster-operator-ubuntu/internal/openbao"
+	"github.com/apeirora/showroom-msp-simple-cluster/simple-cluster-operator-ubuntu/internal/secretpolicy"
 	sshpkg "github.com/apeirora/showroom-msp-simple-cluster/simple-cluster-operator-ubuntu/internal/ssh"
 )
 
@@ -76,8 +80,10 @@ const renewalFraction = 0.75
 // reconcile needs. Close it when the reconcile ends.
 type encryptionSession struct {
 	client     *openbao.Client
+	namespace  string
 	keyName    string
 	roleName   string
+	policyName string
 	roleID     string
 	keyVersion int64
 	// hosts is status.encryption.hosts by name, updated as hosts progress.
@@ -120,6 +126,95 @@ func kmsNames(cluster *ubuntuv1alpha1.UbuntuCluster) (key, role string) {
 	return key, role
 }
 
+func kmsPolicyName(cluster *ubuntuv1alpha1.UbuntuCluster, role string) string {
+	if st := cluster.Status.Encryption; st != nil && st.PolicyName != "" {
+		return st.PolicyName
+	}
+	return "sc-kms-plugin-" + role
+}
+
+// openBaoClientForCluster resolves per-cluster OpenBao namespace/mount overrides
+// and credentials, then authenticates against OpenBao. It never falls back from
+// a tenant CredentialsSecretRef to the platform JWT role, nor from an explicit
+// namespace to another namespace.
+func (r *UbuntuClusterReconciler) openBaoClientForCluster(
+	ctx context.Context,
+	cluster *ubuntuv1alpha1.UbuntuCluster,
+	role string,
+) (cl *openbao.Client, policyName string, waiting bool, failReason string, err error) {
+	cfg := r.OpenBao
+	prov := cluster.Spec.Encryption.Provider
+	if prov.Namespace != "" {
+		cfg.Namespace = prov.Namespace
+	}
+	if prov.TransitMount != "" {
+		cfg.TransitMount = prov.TransitMount
+	}
+	if prov.ApproleMount != "" {
+		cfg.ApproleMount = prov.ApproleMount
+	}
+	if st := cluster.Status.Encryption; st != nil && st.Namespace != "" {
+		// Once recorded before object creation, the namespace stays locked.
+		cfg.Namespace = st.Namespace
+	}
+
+	if prov.CredentialsSecretRef != nil {
+		secretName := strings.TrimSpace(prov.CredentialsSecretRef.Name)
+		if secretName == "" {
+			return nil, "", false, "OpenBaoCredentialsInvalid", errors.New("spec.encryption.provider.credentialsSecretRef.name must be non-empty")
+		}
+		secretNS, perr := r.SecretPolicy.ResolveForObject(cluster, "", secretName, secretpolicy.Use)
+		if perr != nil {
+			return nil, "", false, "OpenBaoAccessDenied", fmt.Errorf("OpenBao credentials Secret %q denied by secret policy: %w", secretName, perr)
+		}
+		var secret corev1.Secret
+		if gerr := r.Get(ctx, types.NamespacedName{Namespace: secretNS, Name: secretName}, &secret); gerr != nil {
+			if apierrors.IsNotFound(gerr) {
+				return nil, "", true, "WaitingForOpenBaoSecret", fmt.Errorf("waiting for OpenBao credentials Secret %s/%s", secretNS, secretName)
+			}
+			return nil, "", false, "", fmt.Errorf("read OpenBao credentials Secret %s/%s: %w", secretNS, secretName, gerr)
+		}
+		roleID := strings.TrimSpace(string(secret.Data["role-id"]))
+		secretID := strings.TrimSpace(string(secret.Data["secret-id"]))
+		if roleID == "" || secretID == "" {
+			return nil, "", false, "OpenBaoCredentialsInvalid", fmt.Errorf("OpenBao credentials Secret %s/%s must contain non-empty role-id and secret-id keys", secretNS, secretName)
+		}
+		policyName = kmsPolicyName(cluster, role)
+		cfg.PluginPolicy = policyName
+		cl, err = openbao.New(cfg)
+		if err != nil {
+			return nil, "", false, "EncryptionConfigError", err
+		}
+		if lerr := cl.LoginAppRole(ctx, roleID, secretID); lerr != nil {
+			switch {
+			case openbao.IsPermissionDenied(lerr):
+				return nil, "", false, "OpenBaoAccessDenied", lerr
+			case openbao.IsNamespaceUnavailable(lerr):
+				return nil, "", false, "OpenBaoNamespaceUnavailable", lerr
+			default:
+				return nil, "", true, "OpenBaoLoginFailed", lerr
+			}
+		}
+		return cl, policyName, false, "", nil
+	}
+
+	cl, err = openbao.New(cfg)
+	if err != nil {
+		return nil, "", false, "EncryptionConfigError", err
+	}
+	if lerr := cl.Login(ctx); lerr != nil {
+		switch {
+		case openbao.IsPermissionDenied(lerr):
+			return nil, "", false, "OpenBaoAccessDenied", lerr
+		case openbao.IsNamespaceUnavailable(lerr):
+			return nil, "", false, "OpenBaoNamespaceUnavailable", lerr
+		default:
+			return nil, "", true, "OpenBaoLoginFailed", lerr
+		}
+	}
+	return cl, "", false, "", nil
+}
+
 // beginEncryption validates the operator configuration, logs in, records
 // the cluster's object names in status and then makes sure its key and role
 // exist. A nil result means proceed; a non-nil result is the reconcile's
@@ -135,28 +230,41 @@ func (r *UbuntuClusterReconciler) beginEncryption(ctx context.Context, cluster *
 			"this operator has no OpenBao configuration (--openbao-address); refusing to provision an unencrypted cluster")
 		return nil, &res, err
 	}
-	cl, err := openbao.New(r.OpenBao)
-	if err != nil {
-		res, ferr := r.failEncryption(ctx, cluster, "EncryptionConfigError", err.Error())
-		return nil, &res, ferr
-	}
-	if err := cl.Login(ctx); err != nil {
-		// Transient (OpenBao down, token not yet projected): keep retrying,
-		// but say so. Nothing is installed meanwhile.
-		res, perr := r.encryptionPending(ctx, cluster, "OpenBaoLoginFailed", err.Error())
-		return nil, &res, perr
-	}
 	key, role := kmsNames(cluster)
-	s := &encryptionSession{client: cl, keyName: key, roleName: role,
-		hosts: map[string]ubuntuv1alpha1.HostEncryptionStatus{}, now: time.Now}
+	cl, policyName, waiting, reason, err := r.openBaoClientForCluster(ctx, cluster, role)
+	if err != nil {
+		if waiting {
+			res, perr := r.encryptionPending(ctx, cluster, reason, err.Error())
+			return nil, &res, perr
+		}
+		if reason != "" {
+			res, ferr := r.failEncryption(ctx, cluster, reason, err.Error())
+			return nil, &res, ferr
+		}
+		return nil, &ctrl.Result{}, err
+	}
+	ns := cl.Config().Namespace
+	s := &encryptionSession{
+		client:     cl,
+		namespace:  ns,
+		keyName:    key,
+		roleName:   role,
+		policyName: policyName,
+		hosts:      map[string]ubuntuv1alpha1.HostEncryptionStatus{},
+		now:        time.Now,
+	}
 	if cluster.Status.Encryption != nil {
 		s.keyVersion = cluster.Status.Encryption.KeyVersion
 		for _, h := range cluster.Status.Encryption.Hosts {
 			s.hosts[h.Name] = h
 		}
 	}
-	// Persist the names before anything exists in OpenBao (cleanup invariant).
-	if cluster.Status.Encryption == nil || cluster.Status.Encryption.KeyName != key || cluster.Status.Encryption.RoleName != role {
+	// Persist the names, namespace and policy before anything exists in OpenBao (cleanup invariant).
+	if cluster.Status.Encryption == nil ||
+		cluster.Status.Encryption.KeyName != key ||
+		cluster.Status.Encryption.RoleName != role ||
+		cluster.Status.Encryption.Namespace != ns ||
+		cluster.Status.Encryption.PolicyName != policyName {
 		patch := client.MergeFrom(cluster.DeepCopy())
 		s.applyStatus(cluster, false)
 		if err := r.Status().Patch(ctx, cluster, patch); err != nil {
@@ -171,24 +279,66 @@ func (r *UbuntuClusterReconciler) beginEncryption(ctx context.Context, cluster *
 	ver, err := cl.EnsureTransitKey(ctx, s.keyName, rotate)
 	if err != nil {
 		s.close(ctx)
-		if isPermanentKeyError(err) {
+		switch {
+		case openbao.IsPermissionDenied(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoAccessDenied", err.Error())
+			return nil, &res, ferr
+		case openbao.IsNamespaceUnavailable(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoNamespaceUnavailable", err.Error())
+			return nil, &res, ferr
+		case isPermanentKeyError(err):
 			res, ferr := r.failEncryption(ctx, cluster, "EncryptionKeyError", err.Error())
 			return nil, &res, ferr
+		default:
+			res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
+			return nil, &res, perr
 		}
-		res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
-		return nil, &res, perr
 	}
 	s.keyVersion = ver
+	if s.policyName != "" {
+		if err := cl.EnsurePluginPolicy(ctx, s.policyName, s.keyName); err != nil {
+			s.close(ctx)
+			switch {
+			case openbao.IsPermissionDenied(err):
+				res, ferr := r.failEncryption(ctx, cluster, "OpenBaoAccessDenied", err.Error())
+				return nil, &res, ferr
+			case openbao.IsNamespaceUnavailable(err):
+				res, ferr := r.failEncryption(ctx, cluster, "OpenBaoNamespaceUnavailable", err.Error())
+				return nil, &res, ferr
+			default:
+				res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
+				return nil, &res, perr
+			}
+		}
+	}
 	if err := cl.EnsureRole(ctx, s.roleName); err != nil {
 		s.close(ctx)
-		res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
-		return nil, &res, perr
+		switch {
+		case openbao.IsPermissionDenied(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoAccessDenied", err.Error())
+			return nil, &res, ferr
+		case openbao.IsNamespaceUnavailable(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoNamespaceUnavailable", err.Error())
+			return nil, &res, ferr
+		default:
+			res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
+			return nil, &res, perr
+		}
 	}
 	rid, err := cl.RoleID(ctx, s.roleName)
 	if err != nil {
 		s.close(ctx)
-		res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
-		return nil, &res, perr
+		switch {
+		case openbao.IsPermissionDenied(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoAccessDenied", err.Error())
+			return nil, &res, ferr
+		case openbao.IsNamespaceUnavailable(err):
+			res, ferr := r.failEncryption(ctx, cluster, "OpenBaoNamespaceUnavailable", err.Error())
+			return nil, &res, ferr
+		default:
+			res, perr := r.encryptionPending(ctx, cluster, "OpenBaoError", err.Error())
+			return nil, &res, perr
+		}
 	}
 	s.roleID = rid
 	patch := client.MergeFrom(cluster.DeepCopy())
@@ -373,9 +523,11 @@ func (s *encryptionSession) verifyHost(ctx context.Context, c *sshpkg.Client, ho
 func (s *encryptionSession) applyStatus(cluster *ubuntuv1alpha1.UbuntuCluster, ready bool) {
 	st := &ubuntuv1alpha1.EncryptionStatus{
 		Provider:   cluster.Spec.Encryption.Provider.Type,
+		Namespace:  s.namespace,
 		KeyName:    s.keyName,
 		KeyVersion: s.keyVersion,
 		RoleName:   s.roleName,
+		PolicyName: s.policyName,
 	}
 	for _, h := range cluster.Spec.ControlPlane.Hosts {
 		if hs, ok := s.hosts[h.Name]; ok {
@@ -392,7 +544,11 @@ func (s *encryptionSession) applyStatus(cluster *ubuntuv1alpha1.UbuntuCluster, r
 	if ready {
 		cond.Status = metav1.ConditionTrue
 		cond.Reason = "Encrypted"
-		cond.Message = fmt.Sprintf("Secrets are encrypted at rest with %s key %s (version %d)", st.Provider, st.KeyName, st.KeyVersion)
+		nsNote := ""
+		if st.Namespace != "" {
+			nsNote = fmt.Sprintf(" in namespace %s", st.Namespace)
+		}
+		cond.Message = fmt.Sprintf("Secrets are encrypted at rest with %s key %s%s (version %d)", st.Provider, st.KeyName, nsNote, st.KeyVersion)
 	}
 	apimeta.SetStatusCondition(&cluster.Status.Conditions, cond)
 }
@@ -424,15 +580,12 @@ func (r *UbuntuClusterReconciler) cleanupEncryption(ctx context.Context, cluster
 	if !r.OpenBao.Enabled() {
 		return errors.New("cluster has KMS objects but the operator has no OpenBao configuration; cannot clean up")
 	}
-	cl, err := openbao.New(r.OpenBao)
+	_, role := kmsNames(cluster)
+	cl, policyName, _, _, err := r.openBaoClientForCluster(ctx, cluster, role)
 	if err != nil {
 		return err
 	}
-	if err := cl.Login(ctx); err != nil {
-		return err
-	}
 	defer func() { _ = cl.RevokeSelf(ctx) }()
-	_, role := kmsNames(cluster)
 	for _, h := range st.Hosts {
 		if h.SecretIDAccessor == "" {
 			continue
@@ -443,6 +596,15 @@ func (r *UbuntuClusterReconciler) cleanupEncryption(ctx context.Context, cluster
 	}
 	if err := cl.DeleteRole(ctx, role); err != nil {
 		return err
+	}
+	if pol := st.PolicyName; pol != "" {
+		if err := cl.DeletePolicy(ctx, pol); err != nil {
+			return err
+		}
+	} else if policyName != "" {
+		if err := cl.DeletePolicy(ctx, policyName); err != nil {
+			return err
+		}
 	}
 	patch := client.MergeFrom(cluster.DeepCopy())
 	cluster.Status.Encryption.CleanupDone = true

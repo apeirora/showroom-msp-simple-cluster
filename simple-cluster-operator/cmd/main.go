@@ -76,9 +76,12 @@ func main() {
 	var ordCatalogInterval time.Duration
 	var tlsOpts []func(*tls.Config)
 	var kcpKubeconfig, kcpAPIExport string
+	var openBaoNamespaceDiscovery bool
 	flag.StringVar(&kcpKubeconfig, "kcp-kubeconfig", "", "Provider kubeconfig file for KCP account targets.")
 	flag.StringVar(&kcpAPIExport, "kcp-api-export", "simpleclusters.showroom.apeirora.eu",
 		"Provider APIExport used for account targets.")
+	flag.BoolVar(&openBaoNamespaceDiscovery, "openbao-namespace-discovery", false,
+		"Discover each account's OpenBaoNamespace CR in KCP by default when SCPC.spec.openBaoNamespaceMode is unset.")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
@@ -246,13 +249,14 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.SimpleClusterReconciler{
-		AccountProvider:       accountProvider,
-		SecretPolicy:          secretPolicy,
-		Client:                mgr.GetClient(),
-		APIReader:             mgr.GetAPIReader(),
-		Scheme:                mgr.GetScheme(),
-		RESTConfig:            mgr.GetConfig(),
-		FallbackSCPCNamespace: scpcFallbackNamespace,
+		AccountProvider:           accountProvider,
+		SecretPolicy:              secretPolicy,
+		Client:                    mgr.GetClient(),
+		APIReader:                 mgr.GetAPIReader(),
+		Scheme:                    mgr.GetScheme(),
+		RESTConfig:                mgr.GetConfig(),
+		FallbackSCPCNamespace:     scpcFallbackNamespace,
+		OpenBaoNamespaceDiscovery: openBaoNamespaceDiscovery,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "SimpleCluster")
 		os.Exit(1)

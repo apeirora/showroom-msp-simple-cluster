@@ -20,3 +20,9 @@ branding:
   marketplace:
     title: "Simple Cluster"
     description: "Self-service Kubernetes clusters via the SimpleCluster API (multiple providers available)."
+
+# Optional OpenBao KCP Operator APIExport identityHash for automatic account
+# OpenBaoNamespace discovery (apeirora/showroom#943). When set, the SimpleCluster
+# APIExport requests read-only permissionClaims on openbao.apeiro.dev/openbaonamespaces.
+openbao:
+  apiExportIdentityHash: ""

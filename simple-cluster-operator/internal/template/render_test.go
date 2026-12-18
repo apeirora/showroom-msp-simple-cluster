@@ -579,6 +579,42 @@ data:
 	if data["keyRotationPeriod"] != "720h0m0s" {
 		t.Errorf("keyRotationPeriod: got %q, want %q", data["keyRotationPeriod"], "720h0m0s")
 	}
+
+	// Resolved account namespace, mounts, and credentials Secret flow through .SC.encryption.
+	rFull := &showroomv1alpha1.ResourceSpec{
+		Name:       "config",
+		APIVersion: "v1",
+		Kind:       "ConfigMap",
+		Template: `apiVersion: v1
+kind: ConfigMap
+data:
+  namespace: "{{ .SC.encryption.namespace }}"
+  transitMount: "{{ .SC.encryption.transitMount }}"
+  approleMount: "{{ .SC.encryption.approleMount }}"
+  credentialsSecretName: "{{ .SC.encryption.credentialsSecretName }}"
+`,
+	}
+	sc.Spec.Encryption.Provider.Namespace = "kms-override"
+	sc.Status.Encryption = &showroomv1alpha1.SimpleClusterEncryptionStatus{
+		Provider:              showroomv1alpha1.EncryptionProviderOpenBao,
+		Namespace:             "kcp_orgs_showroom_team-a/sub_kms-override",
+		NamespaceSource:       showroomv1alpha1.EncryptionNamespaceOverride,
+		OpenBaoNamespaceRef:   "kms-override",
+		TransitMount:          "transit",
+		ApproleMount:          "approle",
+		CredentialsSecretName: "kms-override-approle",
+	}
+	objs, err = Render(scpc, sc, rFull, nil)
+	if err != nil {
+		t.Fatalf("Render (resolved account encryption): %v", err)
+	}
+	data, _, _ = unstructured.NestedStringMap(objs[0].Object, "data")
+	if data["namespace"] != "kcp_orgs_showroom_team-a/sub_kms-override" ||
+		data["transitMount"] != "transit" ||
+		data["approleMount"] != "approle" ||
+		data["credentialsSecretName"] != "kms-override-approle" {
+		t.Errorf("resolved encryption context mismatch: %v", data)
+	}
 }
 
 func TestAccountContextKeepsPhysicalNamespaceForStableNames(t *testing.T) {
