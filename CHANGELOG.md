@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.0](https://github.com/apeirora/showroom-msp-simple-cluster/compare/v1.2.5...v1.3.0) (2026-12-19)
+
+
+### Features
+
+* **controller:** default SimpleCluster OpenBao KMS to account OpenBaoNamespace with override ([#352](https://github.com/apeirora/showroom-msp-simple-cluster/issues/352)) ([6bf5e82](https://github.com/apeirora/showroom-msp-simple-cluster/commit/6bf5e8263120c7721c499654f0d8b501287dc4d4))
+
+
+### Bug Fixes
+
+* **deps:** revert kubernetes monorepo v0.38.0 incompatible with controller-runtime v0.25.3 ([#353](https://github.com/apeirora/showroom-msp-simple-cluster/issues/353)) ([baa3ca2](https://github.com/apeirora/showroom-msp-simple-cluster/commit/baa3ca2e170a01d8a06261515a0cc5f5c3850689))
+* **deps:** update k8s.io/utils digest to 0fdc4ec ([#332](https://github.com/apeirora/showroom-msp-simple-cluster/issues/332)) ([96b9b4c](https://github.com/apeirora/showroom-msp-simple-cluster/commit/96b9b4ca3c9c4d0e02add0b9785ecce73d42bd88))
+* **deps:** update kubernetes monorepo to v0.37.4 ([#331](https://github.com/apeirora/showroom-msp-simple-cluster/issues/331)) ([39f76d7](https://github.com/apeirora/showroom-msp-simple-cluster/commit/39f76d713b88077a3ceb85aeff95c191650d948b))
+* **deps:** update kubernetes monorepo to v0.38.0 ([#349](https://github.com/apeirora/showroom-msp-simple-cluster/issues/349)) ([55b41c7](https://github.com/apeirora/showroom-msp-simple-cluster/commit/55b41c7497a281b8fe9727754d55b90e63b82e51))
+* **deps:** update module github.com/kcp-dev/sdk to v0.34.1 ([#334](https://github.com/apeirora/showroom-msp-simple-cluster/issues/334)) ([ee71b6d](https://github.com/apeirora/showroom-msp-simple-cluster/commit/ee71b6d769676125dfd0d8c9549c03d2cc31e674))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.36.0 ([#324](https://github.com/apeirora/showroom-msp-simple-cluster/issues/324)) ([2e65a32](https://github.com/apeirora/showroom-msp-simple-cluster/commit/2e65a321a4a3fd8d77d67d69a9fcf0af115b7701))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.37.0 ([#340](https://github.com/apeirora/showroom-msp-simple-cluster/issues/340)) ([d5991a9](https://github.com/apeirora/showroom-msp-simple-cluster/commit/d5991a964ed3f6543b7484751c91eb6773be4176))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.38.0 ([#347](https://github.com/apeirora/showroom-msp-simple-cluster/issues/347)) ([503e70c](https://github.com/apeirora/showroom-msp-simple-cluster/commit/503e70c9a0627b42ff38b5bd7d5720cb55c28113))
+* **deps:** update module github.com/onsi/gomega to v1.45.0 ([#325](https://github.com/apeirora/showroom-msp-simple-cluster/issues/325)) ([a385f6c](https://github.com/apeirora/showroom-msp-simple-cluster/commit/a385f6c82a6936643a0103c6ae77e16af212b76a))
+* **deps:** update module github.com/onsi/gomega to v1.45.1 ([#346](https://github.com/apeirora/showroom-msp-simple-cluster/issues/346)) ([8bd77af](https://github.com/apeirora/showroom-msp-simple-cluster/commit/8bd77af6a3c7d4a6897a93abb56df7afe53eeaf7))
+* **deps:** update module github.com/onsi/gomega to v1.46.0 ([#350](https://github.com/apeirora/showroom-msp-simple-cluster/issues/350)) ([8b9643f](https://github.com/apeirora/showroom-msp-simple-cluster/commit/8b9643f8ea9110e0ccc27e9e4e9d25c41378022f))
+* **deps:** update module golang.org/x/crypto to v0.61.0 ([#336](https://github.com/apeirora/showroom-msp-simple-cluster/issues/336)) ([0deb6f5](https://github.com/apeirora/showroom-msp-simple-cluster/commit/0deb6f51f5cc22e702f472be7d3c89e92eadbd63))
+* **deps:** update module golang.org/x/crypto to v0.62.0 ([#348](https://github.com/apeirora/showroom-msp-simple-cluster/issues/348)) ([79e3cee](https://github.com/apeirora/showroom-msp-simple-cluster/commit/79e3ceec0606c63c07a49e42229bde1eb6c580a9))
+* **deps:** update module sigs.k8s.io/multicluster-runtime to v0.25.3 ([#322](https://github.com/apeirora/showroom-msp-simple-cluster/issues/322)) ([990eacf](https://github.com/apeirora/showroom-msp-simple-cluster/commit/990eacf4d20532cda2a3d2842c31cbc3411af61b))
+
 ## [1.2.5](https://github.com/apeirora/showroom-msp-simple-cluster/compare/v1.2.4...v1.2.5) (2026-12-08)
 
 
