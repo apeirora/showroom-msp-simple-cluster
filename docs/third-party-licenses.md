@@ -70,8 +70,8 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `@ui5/webcomponents-icons-business-suite` | `2.29.0` | ui |
 | `@ui5/webcomponents-icons-tnt` | `2.29.0` | ui |
 | `@ui5/webcomponents-localization` | `2.29.0` | ui |
-| `@ui5/webcomponents-react` | `2.29.1` | ui |
-| `@ui5/webcomponents-react-base` | `2.29.1` | ui |
+| `@ui5/webcomponents-react` | `2.29.2` | ui |
+| `@ui5/webcomponents-react-base` | `2.29.2` | ui |
 | `@ui5/webcomponents-theming` | `2.29.0` | ui |
 | `cel.dev/expr` | `v0.25.3` | simple-cluster-operator, sshkey-operator |
 | `github.com/Masterminds/goutils` | `v1.1.1` | simple-cluster-operator |
