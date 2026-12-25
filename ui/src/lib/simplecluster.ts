@@ -62,6 +62,7 @@ const clusterListQuery = (withEncryption: boolean): string => `
               resources { name phase message }
               conditions { type status reason message lastTransitionTime }
               nodes { name role externalIP internalIP ready }
+              ${withEncryption ? 'encryption { namespace namespaceSource }' : ''}
             }
           }
         }

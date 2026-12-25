@@ -42,6 +42,18 @@ export interface EncryptionProviderSpec {
   type: string;
   /** Go duration, at least 1h. Absent means no automatic key rotation. */
   keyRotationPeriod?: string;
+  /** Optional explicit OpenBao namespace override (CR name or OpenBao namespace path). */
+  namespace?: string;
+}
+
+export interface SimpleClusterEncryptionStatus {
+  provider?: string;
+  namespace?: string;
+  namespaceSource?: 'Discovered' | 'Override' | 'PlatformDefault' | string;
+  openBaoNamespaceRef?: string;
+  transitMount?: string;
+  approleMount?: string;
+  credentialsSecretName?: string;
 }
 
 /**
@@ -78,6 +90,7 @@ export interface SimpleClusterStatus {
   cp?: string;
   wkr?: string;
   providerConfigRef?: LocalObjectReference;
+  encryption?: SimpleClusterEncryptionStatus;
   targetCluster?: string;
   kubeconfigSecretRef?: LocalObjectReference;
   kubeconfigExpiresAt?: string;

@@ -197,6 +197,29 @@ spec:
                       Provider is the key management provider the kube-apiserver uses through
                       a KMS v2 plugin. Only Secrets are encrypted.
                     properties:
+                      approleMount:
+                        description: |-
+                          ApproleMount overrides the operator's default OpenBao AppRole mount path
+                          (e.g. "approle" or "simplecluster-kms-approle").
+                        maxLength: 128
+                        pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]*$
+                        type: string
+                      credentialsSecretRef:
+                        description: |-
+                          CredentialsSecretRef references a Secret in the UbuntuCluster's own
+                          namespace holding OpenBao AppRole credentials (keys "role-id" and
+                          "secret-id") scoped to Namespace. When set, the operator authenticates
+                          to Namespace with these credentials instead of its platform JWT role,
+                          enforcing namespace-scoped OpenBao access permissions.
+                        properties:
+                          name:
+                            description: Name of the referent Secret.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
                       keyRotationPeriod:
                         description: |-
                           KeyRotationPeriod rotates the cluster's key automatically at this
@@ -206,6 +229,24 @@ spec:
                         x-kubernetes-validations:
                         - message: keyRotationPeriod must be at least 1h
                           rule: duration(self) >= duration('1h')
+                      namespace:
+                        description: |-
+                          Namespace selects the OpenBao namespace (X-Vault-Namespace) used for this
+                          cluster's Transit key and AppRole role, overriding the operator's default
+                          --openbao-namespace. Must not contain path traversal or leading/trailing slashes.
+                        maxLength: 253
+                        pattern: ^[A-Za-z0-9][A-Za-z0-9_./-]*$
+                        type: string
+                        x-kubernetes-validations:
+                        - message: namespace must not contain '..' or leading/trailing '/'
+                          rule: '!self.contains(''..'') && !self.startsWith(''/'') && !self.endsWith(''/'')'
+                      transitMount:
+                        description: |-
+                          TransitMount overrides the operator's default OpenBao Transit mount path
+                          (e.g. "transit" or "simplecluster-kms").
+                        maxLength: 128
+                        pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]*$
+                        type: string
                       type:
                         description: Type of the provider.
                         enum:
@@ -379,6 +420,16 @@ spec:
                       reported.
                     format: int64
                     type: integer
+                  namespace:
+                    description: Namespace records the OpenBao namespace used for this
+                      cluster's keys.
+                    type: string
+                  policyName:
+                    description: |-
+                      PolicyName is the per-cluster ACL policy created inside a tenant
+                      OpenBao namespace when authenticating with CredentialsSecretRef.
+                      Removed on cluster deletion.
+                    type: string
                   provider:
                     description: Provider echoes spec.encryption.provider.type.
                     enum:

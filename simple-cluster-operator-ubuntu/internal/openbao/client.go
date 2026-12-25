@@ -135,6 +135,43 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
 }
 
+// IsPermissionDenied reports an access-control rejection from OpenBao,
+// including HTTP 403 or an AppRole/JWT login rejection (HTTP 400 "invalid
+// role or secret ID" / "permission denied") when credentials do not grant
+// access to the requested namespace.
+func IsPermissionDenied(err error) bool {
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		return false
+	}
+	if ae.Status == http.StatusForbidden {
+		return true
+	}
+	if ae.Status == http.StatusBadRequest {
+		joined := strings.ToLower(strings.Join(ae.Errors, " "))
+		return strings.Contains(joined, "permission denied") ||
+			strings.Contains(joined, "invalid role or secret id") ||
+			strings.Contains(joined, "invalid role id")
+	}
+	return false
+}
+
+// IsNamespaceUnavailable reports that the target OpenBao namespace or required
+// mount does not exist or cannot handle the request.
+func IsNamespaceUnavailable(err error) bool {
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		return false
+	}
+	if ae.Status == http.StatusNotFound {
+		return true
+	}
+	joined := strings.ToLower(strings.Join(ae.Errors, " "))
+	return strings.Contains(joined, "namespace not found") ||
+		strings.Contains(joined, "no handler for route") ||
+		strings.Contains(joined, "unsupported path")
+}
+
 // New validates the configuration and prepares the HTTP client. It does
 // not talk to OpenBao.
 func New(cfg Config) (*Client, error) {
@@ -142,7 +179,10 @@ func New(cfg Config) (*Client, error) {
 	if !strings.HasPrefix(cfg.Address, "https://") {
 		return nil, fmt.Errorf("openbao address %q must be https://", cfg.Address)
 	}
-	for _, v := range []string{cfg.Address, cfg.Namespace, cfg.TransitMount, cfg.ApproleMount, cfg.JWTMount, cfg.JWTRole} {
+	if cfg.Namespace != "" && (strings.Contains(cfg.Namespace, "..") || strings.HasPrefix(cfg.Namespace, "/") || strings.HasSuffix(cfg.Namespace, "/")) {
+		return nil, fmt.Errorf("openbao namespace %q must not contain '..' or leading/trailing '/'", cfg.Namespace)
+	}
+	for _, v := range []string{cfg.Address, cfg.Namespace, cfg.TransitMount, cfg.ApproleMount, cfg.JWTMount, cfg.JWTRole, cfg.PluginPolicy} {
 		if strings.ContainsAny(v, " \t\n\"'\\") {
 			return nil, fmt.Errorf("openbao configuration value %q contains whitespace, quotes or backslashes", v)
 		}
@@ -170,6 +210,9 @@ func New(cfg Config) (*Client, error) {
 		http: &http.Client{
 			Timeout:   cfg.Timeout,
 			Transport: &http.Transport{TLSClientConfig: tlsCfg, Proxy: http.ProxyFromEnvironment},
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}, nil
 }
@@ -253,6 +296,72 @@ func (c *Client) Login(ctx context.Context) error {
 		return errors.New("operator login: no client token in response")
 	}
 	c.token = resp.Auth.ClientToken
+	return nil
+}
+
+// LoginAppRole logs in to the configured OpenBao namespace using namespace-scoped
+// AppRole credentials (role_id and secret_id) from a Kubernetes Secret. Neither
+// credential value is ever included in returned errors.
+func (c *Client) LoginAppRole(ctx context.Context, roleID, secretID string) error {
+	roleID = strings.TrimSpace(roleID)
+	secretID = strings.TrimSpace(secretID)
+	if roleID == "" || secretID == "" {
+		return errors.New("approle login: role-id and secret-id must be non-empty")
+	}
+	resp, err := c.do(ctx, http.MethodPost, "auth/"+c.cfg.ApproleMount+"/login",
+		map[string]string{"role_id": roleID, "secret_id": secretID}, nil)
+	if err != nil {
+		return fmt.Errorf("approle login in namespace %q: %w", c.cfg.Namespace, err)
+	}
+	if resp.Auth == nil || resp.Auth.ClientToken == "" {
+		return fmt.Errorf("approle login in namespace %q: no client token in response", c.cfg.Namespace)
+	}
+	c.token = resp.Auth.ClientToken
+	return nil
+}
+
+// EnsurePluginPolicy creates or updates a least-privilege ACL policy inside the
+// current OpenBao namespace that allows the cluster's KMS plugin to encrypt,
+// decrypt, and read metadata for keyName only, plus inspect and renew its own token.
+func (c *Client) EnsurePluginPolicy(ctx context.Context, policyName, keyName string) error {
+	if policyName == "" || keyName == "" {
+		return errors.New("ensure plugin policy: policyName and keyName must be non-empty")
+	}
+	if strings.ContainsAny(policyName, " \t\n\"'\\/") || strings.ContainsAny(keyName, " \t\n\"'\\/") {
+		return errors.New("ensure plugin policy: invalid characters in policyName or keyName")
+	}
+	hcl := fmt.Sprintf(`path "%s/encrypt/%s" {
+  capabilities = ["update"]
+}
+path "%s/decrypt/%s" {
+  capabilities = ["update"]
+}
+path "%s/keys/%s" {
+  capabilities = ["read"]
+}
+path "auth/token/lookup-self" {
+  capabilities = ["read"]
+}
+path "auth/token/renew-self" {
+  capabilities = ["update"]
+}
+`, c.cfg.TransitMount, keyName, c.cfg.TransitMount, keyName, c.cfg.TransitMount, keyName)
+	if _, err := c.do(ctx, http.MethodPut, "sys/policies/acl/"+policyName, map[string]string{"policy": hcl}, nil); err != nil {
+		return fmt.Errorf("ensure plugin policy %q: %w", policyName, err)
+	}
+	return nil
+}
+
+// DeletePolicy removes a per-cluster ACL policy on cluster deletion. A missing
+// policy is not an error.
+func (c *Client) DeletePolicy(ctx context.Context, policyName string) error {
+	if policyName == "" {
+		return nil
+	}
+	_, err := c.do(ctx, http.MethodDelete, "sys/policies/acl/"+policyName, nil, nil)
+	if err != nil && !IsNotFound(err) {
+		return fmt.Errorf("delete plugin policy %q: %w", policyName, err)
+	}
 	return nil
 }
 

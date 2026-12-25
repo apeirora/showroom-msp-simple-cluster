@@ -129,7 +129,7 @@ export const ClusterDetail = ({ open, cluster, onClose, onDownloadKubeconfig, en
                 )}
                 {encryption.provider && (
                   <span style={{ fontSize: '0.8rem', color: 'var(--sapContent_LabelColor)' }}>
-                    Keys: {keyStoreSummary(encryption.provider, keyStore)}
+                    Keys: {keyStoreSummary(encryption.provider, keyStore, encryption.namespace)}
                     {keyStore?.keys ? `. ${keyStore.keys}` : ''}
                   </span>
                 )}
