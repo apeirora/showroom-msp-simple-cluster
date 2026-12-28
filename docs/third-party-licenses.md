@@ -166,7 +166,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | `github.com/mitchellh/copystructure` | `v1.2.0` | simple-cluster-operator |
 | `github.com/mitchellh/reflectwalk` | `v1.0.2` | simple-cluster-operator |
 | `github.com/onsi/ginkgo/v2` | `v2.33.1` | bind-watcher-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, ubuntu-machines |
-| `github.com/onsi/ginkgo/v2` | `v2.40.4` | simple-cluster-operator, sshkey-operator |
+| `github.com/onsi/ginkgo/v2` | `v2.41.0` | simple-cluster-operator, sshkey-operator |
 | `github.com/onsi/gomega` | `v1.44.0` | bind-watcher-operator |
 | `github.com/onsi/gomega` | `v1.47.6` | simple-cluster-operator, sshkey-operator |
 | `github.com/pandatix/go-abnf` | `v0.5.5` | simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
@@ -224,7 +224,7 @@ in the Go module cache and is recorded in `OVERRIDES` in
 | Dependency | Version | Used by |
 |---|---|---|
 | `cel.dev/cel-go` | `v0.33.4` | simple-cluster-operator, sshkey-operator |
-| `github.com/google/pprof` | `v0.0.0-20261213200306-ca7c90aa472b` | simple-cluster-operator, sshkey-operator |
+| `github.com/google/pprof` | `v0.0.0-20261226191747-6a9d7e0fa8d5` | simple-cluster-operator, sshkey-operator |
 | `github.com/prometheus/client_golang` | `v1.24.1` | bind-watcher-operator |
 | `github.com/prometheus/client_golang` | `v1.25.0` | simple-cluster-operator, simple-cluster-operator-kind, simple-cluster-operator-openstack, simple-cluster-operator-ubuntu, sshkey-operator, ubuntu-machines |
 | `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` | `v0.73.0` | simple-cluster-operator, sshkey-operator |
